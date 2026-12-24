@@ -64,7 +64,7 @@ export class CandleStore {
     `);
     this.stmtRange = this.db.prepare(`
       SELECT time, open, high, low, close, volume FROM candles
-      WHERE symbol = ? AND timeframe = ? AND time >= ? AND time < ? ORDER BY time ASC
+      WHERE symbol = ? AND timeframe = ? AND time >= ? AND time < ? ORDER BY time DESC LIMIT ?
     `);
     this.stmtAfter = this.db.prepare(`
       SELECT time, open, high, low, close, volume FROM candles
@@ -105,9 +105,10 @@ export class CandleStore {
     return this.stmtAfter.all(symbol, tf, from, count) as unknown as Candle[];
   }
 
-  /** แท่งในช่วง [from, to) เรียงเก่า → ใหม่ */
-  range(symbol: string, tf: Timeframe, from: number, to: number): Candle[] {
-    return this.stmtRange.all(symbol, tf, from, to) as unknown as Candle[];
+  /** แท่งในช่วง [from, to) เรียงเก่า → ใหม่ — ใส่ `limit` = เอาเฉพาะแท่งล่าสุดของช่วงไม่เกินจำนวนนี้ */
+  range(symbol: string, tf: Timeframe, from: number, to: number, limit?: number): Candle[] {
+    // SQLite: LIMIT ติดลบ = ไม่จำกัด
+    return (this.stmtRange.all(symbol, tf, from, to, limit ?? -1) as unknown as Candle[]).reverse();
   }
 
   /** เวลาเปิดของแท่งล่าสุด หรือ null ถ้ายังไม่มีข้อมูล */

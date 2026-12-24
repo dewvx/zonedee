@@ -96,6 +96,26 @@ describe('simulate — market orders', () => {
     expect(trades[0]!.exitReason).toBe('tp');
   });
 
+  it('M1 แบบขอเป็นช่วง: ขอเฉพาะแท่งที่โดนทั้ง SL และ TP และได้ผลเหมือนส่งทั้งชุด', () => {
+    const data = bars([
+      [100, 101, 99, 100],
+      [100, 102, 99, 101], // ไม่โดนอะไร — ต้องไม่ขอ M1
+      [101, 106, 97, 101], // โดนทั้งคู่
+    ]);
+    const fine = [
+      { time: 30 * M, open: 101, high: 106, low: 100, close: 105.5, volume: 1 }, // TP ก่อน
+      { time: 31 * M, open: 105.5, high: 105.6, low: 97, close: 98, volume: 1 },
+    ];
+    const asked: [number, number][] = [];
+    const range = (from: number, to: number) => {
+      asked.push([from, to]);
+      return fine.filter((c) => c.time >= from && c.time < to);
+    };
+    const { trades } = simulate(data, [long(0, 98, 105)], { tf: 'M15', fine: { range, tf: 'M1' } });
+    expect(trades[0]!.exitReason).toBe('tp');
+    expect(asked).toEqual([[30 * M, 45 * M]]);
+  });
+
   it('ราคาเปิดกระโดดทะลุ SL → ออกที่ราคาเปิด (แย่กว่า SL)', () => {
     const data = bars([
       [100, 101, 99, 100],
