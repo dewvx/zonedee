@@ -897,8 +897,7 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
         {source && <span>แหล่งข้อมูล: {SOURCE_LABEL[source]}</span>}
         {info?.coverage[tf] && source !== 'sample' && (
           <span>
-            {tf} มีข้อมูล {formatThaiTime(info.coverage[tf].first)} →{' '}
-            {formatThaiTime(info.coverage[tf].last)} ({info.coverage[tf].count.toLocaleString()} แท่ง)
+            {tf} มีข้อมูล {formatThaiTime(info.coverage[tf].first)} → {formatThaiTime(info.coverage[tf].last)}
           </span>
         )}
         {lastUpdated && <span>อัปเดตล่าสุด {formatThaiTime(lastUpdated, false)}</span>}

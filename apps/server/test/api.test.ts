@@ -133,6 +133,22 @@ describe('POST /api/fetch', () => {
   });
 });
 
+describe('GET /api/symbols', () => {
+  it('บอกช่วงข้อมูลแต่ละ TF โดยไม่นับแท่ง (นับทั้ง DB ช้ามากเมื่อมีหลายล้านแท่ง)', async () => {
+    ingest(store, gold, 'M1', generateSampleCandles({ count: 300, timeframe: 'M1', startPrice: 2650, startTime: MON }));
+    const list = (await (await fetch(`${base}/api/symbols`)).json()) as Json[];
+    const xau = list.find((s) => s.symbol === 'XAUUSD');
+    expect(xau.data).toEqual({ tf: 'M1', first: MON, last: MON + 299 * 60_000 });
+    expect(xau.coverage.M1).toEqual({ first: MON, last: MON + 299 * 60_000 });
+    expect(xau.coverage.H1).toEqual({ first: MON, last: MON + 4 * 3_600_000 });
+  });
+
+  it('symbol ที่ยังไม่มีข้อมูล → data เป็น null และ coverage ว่าง', async () => {
+    const list = (await (await fetch(`${base}/api/symbols`)).json()) as Json[];
+    expect(list.find((s) => s.symbol === 'EURUSD')).toMatchObject({ data: null, coverage: {} });
+  });
+});
+
 describe('backtest API', () => {
   const seed = () => ingest(store, gold, 'M1', generateSampleCandles({ count: 20_000, timeframe: 'M1', startPrice: 2650, startTime: MON, seed: 9 }));
   const post = (body: unknown) =>
