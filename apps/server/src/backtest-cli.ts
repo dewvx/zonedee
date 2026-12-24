@@ -79,7 +79,9 @@ if (values.list) {
 }
 
 const userSymbols = new UserSymbolStore(DEFAULT_DB_PATH);
-const cfg = createSymbolRegistry(userSymbols).find(values.symbol!);
+const registry = createSymbolRegistry(userSymbols);
+const cfg = registry.find(values.symbol!);
+const allSymbols = registry.list();
 userSymbols.close();
 if (!cfg) {
   console.error(`ไม่รู้จัก symbol: ${values.symbol}`);
@@ -145,7 +147,7 @@ try {
     }
   } else if (values.multipair) {
     const symList = (values as any).symbols ? ((values as any).symbols as string).split(',').map((x: string) => x.trim().toUpperCase()) : ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY'];
-    const r = backtestMultiPair(store, createSymbolRegistry(userSymbols).list(), {
+    const r = backtestMultiPair(store, allSymbols, {
       symbols: symList,
       tf: values.tf!,
       strategy: values.strategy!,

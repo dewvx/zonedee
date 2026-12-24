@@ -1,6 +1,6 @@
 import { TIMEFRAME_MS, type Candle } from '../types';
 import { calcSwapCost } from '../risk/swap';
-import type { BacktestOptions, ExitReason, Signal, Trade } from './types';
+import type { BacktestOptions, ExitReason, FineData, Signal, Trade } from './types';
 
 const DEFAULT_EXPIRY = 50;
 
@@ -202,6 +202,22 @@ export function simulateOrder(
   return { trade, endIndex: exitIndex };
 }
 
+/** แท่งละเอียดในช่วง [from, to) */
+function fineBars(fine: FineData, from: number, to: number): readonly Candle[] {
+  if ('range' in fine) return fine.range(from, to);
+  const firstAt = (time: number) => {
+    let lo = 0;
+    let hi = fine.candles.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (fine.candles[mid]!.time < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  return fine.candles.slice(firstAt(from), firstAt(to));
+}
+
 /** แท่งที่โดนทั้ง SL และ TP: ไล่แท่ง M1 ในช่วงนั้นว่าอันไหนโดนก่อน (ไม่รู้/โดนพร้อมกัน = SL) */
 function resolveIntrabar(
   opts: BacktestOptions,
@@ -212,17 +228,8 @@ function resolveIntrabar(
   tp: number,
   spread: number,
 ): 'sl' | 'tp' {
-  const fine = opts.fine?.candles;
-  if (!fine || fine.length === 0) return 'sl';
-  let lo = 0;
-  let hi = fine.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (fine[mid]!.time < barTime) lo = mid + 1;
-    else hi = mid;
-  }
-  for (let k = lo; k < fine.length && fine[k]!.time < barTime + tfMs; k++) {
-    const f = fine[k]!;
+  if (!opts.fine) return 'sl';
+  for (const f of fineBars(opts.fine, barTime, barTime + tfMs)) {
     const fl = isLong ? f.low : f.low + spread;
     const fh = isLong ? f.high : f.high + spread;
     const slHit = isLong ? fl <= sl : fh >= sl;

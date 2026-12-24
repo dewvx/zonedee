@@ -12,6 +12,7 @@ import {
   type BacktestResult,
   type Candle,
   type DetectorConfig,
+  type FineData,
   type GridSearchRow,
   type GridSearchResult,
   type ParamValue,
@@ -164,15 +165,13 @@ export class BacktestError extends Error {
   }
 }
 
-/** ข้อมูลสูงสุดต่อการรัน (กันเครื่องค้าง) — M1 ปีกว่าๆ */
-const MAX_BARS = 600_000;
-/** แท่ง M1 สูงสุดที่โหลดมาช่วยแยก SL/TP (เกินนี้ข้าม → นับเป็น SL ตาม D10) */
-const MAX_FINE_BARS = 800_000;
+/** แท่งของ TF ที่รันสูงสุดต่อครั้ง (กันเครื่องค้าง) เกินนี้ใช้เฉพาะแท่งล่าสุด — M1 ปีกว่าๆ / M5 ราว 8 ปี */
+export const MAX_BARS = 600_000;
 
 interface Loaded {
   tf: Timeframe;
   candles: Candle[];
-  fine: Candle[] | null;
+  fine: FineData | undefined;
   spreadPoints: number;
   spread: number;
   swap?: {
@@ -192,19 +191,19 @@ function load(store: CandleStore, cfg: SymbolConfig, req: BacktestRequest): Load
   }
   const from = Number.isFinite(req.from) ? req.from! : 0;
   const to = Number.isFinite(req.to) ? req.to! : Date.now() + TIMEFRAME_MS.W1;
-  let candles = store.range(cfg.symbol, tf, from, to);
-  if (candles.length > MAX_BARS) candles = candles.slice(-MAX_BARS);
+  const candles = store.range(cfg.symbol, tf, from, to, MAX_BARS);
   if (candles.length < 100) {
     throw new BacktestError(
       `ข้อมูล ${cfg.symbol} ${tf} มีแค่ ${candles.length} แท่ง — ดึงข้อมูลก่อน (ปุ่ม ⟳ อัปเดต หรือ npm run fetch)`,
       422,
     );
   }
-  // แท่ง M1 ช่วงเดียวกัน ไว้แยกแท่งที่โดนทั้ง SL และ TP (D10)
-  let fine: Candle[] | null = null;
+  // M1 ไว้แยกแท่งที่โดนทั้ง SL และ TP (D10) — ให้ engine ขอทีละแท่งจาก DB ไม่โหลดทั้งช่วง (หลายล้านแท่ง = หน่วยความจำเต็ม)
+  let fine: FineData | undefined;
   if (tf !== 'M1' && cfg.timeframes.includes('M1')) {
-    const f = store.range(cfg.symbol, 'M1', candles[0]!.time, candles.at(-1)!.time + TIMEFRAME_MS[tf] - 1);
-    if (f.length > 0 && f.length <= MAX_FINE_BARS) fine = f;
+    const range = (a: number, b: number) => store.range(cfg.symbol, 'M1', a, b);
+    const hasM1 = store.range(cfg.symbol, 'M1', candles[0]!.time, candles.at(-1)!.time + TIMEFRAME_MS[tf], 1).length > 0;
+    if (hasM1) fine = { tf: 'M1', range };
   }
   const spreadPoints = Number.isFinite(req.spreadPoints)
     ? Math.max(0, req.spreadPoints!)
@@ -240,7 +239,7 @@ function runOne(d: Loaded, req: BacktestRequest, strategyId: string, params?: Re
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
-    fine: d.fine ? { candles: d.fine, tf: 'M1' } : undefined,
+    fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
     initialBalance: req.initialBalance ?? RUN_DEFAULTS.initialBalance,
@@ -260,7 +259,7 @@ const baseMeta = (cfg: SymbolConfig, d: Loaded, started: number) => ({
   spreadPoints: d.spreadPoints,
   swapLong: d.swap?.swapLong,
   swapShort: d.swap?.swapShort,
-  fineData: d.fine !== null,
+  fineData: d.fine !== undefined,
   durationMs: Date.now() - started,
 });
 
@@ -308,7 +307,7 @@ export function backtestTune(store: CandleStore, cfg: SymbolConfig, req: TuneReq
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
-    fine: d.fine ? { candles: d.fine, tf: 'M1' } : undefined,
+    fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
     initialBalance: req.initialBalance ?? RUN_DEFAULTS.initialBalance,
@@ -352,7 +351,7 @@ export function backtestWalkForward(
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
-    fine: d.fine ? { candles: d.fine, tf: 'M1' } : undefined,
+    fine: d.fine,
     swap: d.swap,
     trainDays: req.trainDays,
     testDays: req.testDays,
@@ -416,7 +415,7 @@ export function backtestMultiPair(
           tf: d.tf,
           spread: d.spread,
           maxBarsInTrade: req.maxBarsInTrade ?? 0,
-          fine: d.fine ? { candles: d.fine, tf: 'M1' } : undefined,
+          fine: d.fine,
           swap: d.swap,
         },
       });

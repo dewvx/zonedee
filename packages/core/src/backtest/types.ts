@@ -59,6 +59,14 @@ export interface BacktestSwapOptions {
   rolloverHourUtc?: number;
 }
 
+/**
+ * แท่ง TF ละเอียด: ส่งทั้งชุด (candles) หรือฟังก์ชันขอเฉพาะช่วง [from, to) เรียงเก่า → ใหม่ (range)
+ * ข้อมูลหลายปีให้ใช้ range — engine ขอเฉพาะแท่งที่โดนทั้ง SL และ TP จึงไม่ต้องโหลด M1 ทั้งหมด
+ */
+export type FineData =
+  | { tf: Timeframe; candles: readonly Candle[] }
+  | { tf: Timeframe; range: (from: number, to: number) => readonly Candle[] };
+
 export interface BacktestOptions {
   tf: Timeframe;
   /** spread เป็นหน่วยราคา (points × point) — ราคาในข้อมูลถือเป็นราคา bid */
@@ -66,7 +74,7 @@ export interface BacktestOptions {
   /** ปิดสถานะเมื่อถือครบกี่แท่ง (0 = ไม่จำกัด) */
   maxBarsInTrade?: number;
   /** แท่ง TF ละเอียด (M1) ไว้แยกว่าแท่งที่โดนทั้ง SL และ TP อันไหนโดนก่อน */
-  fine?: { candles: readonly Candle[]; tf: Timeframe };
+  fine?: FineData;
   /** ตั้งค่าคำนวณ swap ข้ามคืน (ถ้าไม่ระบุ = ไม่คิด swap) */
   swap?: BacktestSwapOptions;
 }
