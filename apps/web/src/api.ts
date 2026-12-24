@@ -33,9 +33,9 @@ export interface SymbolSummary {
   timeframes: Timeframe[];
   d1Cutoff?: D1Cutoff;
   /** null = ยังไม่ได้ดึงข้อมูลจริง */
-  data: { tf: Timeframe; count: number; first: number; last: number } | null;
+  data: { tf: Timeframe; first: number; last: number } | null;
   /** ช่วงข้อมูลที่มีของแต่ละ TF */
-  coverage: Partial<Record<Timeframe, { first: number; last: number; count: number }>>;
+  coverage: Partial<Record<Timeframe, { first: number; last: number }>>;
   /** หุ้นที่ผู้ใช้เพิ่มเอง (ลบได้) */
   user?: boolean;
 }

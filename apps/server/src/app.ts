@@ -10,6 +10,7 @@ import {
   watchMetrics,
   type Candle,
   type D1Cutoff,
+  type Timeframe,
 } from '@zonedee/core';
 import {
   BacktestError,
@@ -31,7 +32,7 @@ import type { LineNotifier } from './alerts/line';
 import { AlertError, type AlertRuleInput, type AlertStore } from './alerts/store';
 import type { FetchOptions } from './fetch-job';
 import type { RunResult } from './fetch-runner';
-import type { CandleStore } from './store';
+import type { CandleStore, SeriesRange } from './store';
 import { POPULAR_US, SCAN_SOURCES, type ScanRequest, type ScanResponse } from './scanner';
 import { searchYahoo } from './fetchers';
 import { SYMBOLS, findSymbol, type SymbolConfig } from './symbols';
@@ -104,11 +105,13 @@ export function createApp(deps: AppDeps) {
   app.get('/api/symbols', (_req, res) => {
     res.json(
       listSymbols().map((s) => {
-        const stats = store.stats(s.symbol);
+        const coverage: Partial<Record<Timeframe, SeriesRange>> = {};
+        for (const tf of s.timeframes) {
+          const range = store.seriesRange(s.symbol, tf);
+          if (range) coverage[tf] = range;
+        }
         // สรุปจาก native ที่ละเอียดที่สุดที่มีข้อมูล
-        const base = s.natives
-          .map((n) => stats.find((x) => x.timeframe === n.tf))
-          .find((x) => x !== undefined);
+        const base = s.natives.find((n) => coverage[n.tf])?.tf;
         return {
           symbol: s.symbol,
           market: s.market,
@@ -118,10 +121,8 @@ export function createApp(deps: AppDeps) {
           timeframes: s.timeframes,
           d1Cutoff: s.d1Cutoff ?? 'utc',
           user: registry?.isUser(s.symbol) ?? false,
-          data: base ? { tf: base.timeframe, count: base.count, first: base.first, last: base.last } : null,
-          coverage: Object.fromEntries(
-            stats.map((x) => [x.timeframe, { first: x.first, last: x.last, count: x.count }]),
-          ),
+          data: base ? { tf: base, ...coverage[base]! } : null,
+          coverage,
         };
       }),
     );

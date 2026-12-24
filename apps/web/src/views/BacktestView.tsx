@@ -483,7 +483,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
           title="ข้อมูล"
           hint={
             coverage
-              ? `มี ${formatThaiDate(coverage.first)} – ${formatThaiDate(coverage.last)} (${coverage.count.toLocaleString()} แท่ง)`
+              ? `มี ${formatThaiDate(coverage.first)} – ${formatThaiDate(coverage.last)}`
               : 'ยังไม่มีข้อมูล TF นี้ — ไปหน้ากราฟแล้วกดอัปเดต'
           }
         >

@@ -7,10 +7,8 @@ import type { Candle, Timeframe } from '@zonedee/core';
 export const DEFAULT_DB_PATH =
   process.env.ZONEDEE_DB ?? resolve(import.meta.dirname, '../../../data/zonedee.sqlite');
 
-export interface SeriesStats {
-  symbol: string;
-  timeframe: Timeframe;
-  count: number;
+/** เวลาเปิดของแท่งแรกและแท่งล่าสุดที่มี */
+export interface SeriesRange {
   first: number;
   last: number;
 }
@@ -27,6 +25,7 @@ export class CandleStore {
   private stmtRange: StatementSync;
   private stmtAfter: StatementSync;
   private stmtLastTime: StatementSync;
+  private stmtSeriesRange: StatementSync;
 
   constructor(path: string = DEFAULT_DB_PATH) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -72,6 +71,12 @@ export class CandleStore {
     `);
     this.stmtLastTime = this.db.prepare(`
       SELECT MAX(time) AS last FROM candles WHERE symbol = ? AND timeframe = ?
+    `);
+    // แยก MIN / MAX เป็นคนละ subquery — SQLite อ่านจากปลาย index ได้ทันที
+    // (เขียนรวมกันหรือใส่ COUNT จะไล่ทุกแถว = หลายวินาทีเมื่อมี M1 หลายล้านแท่ง)
+    this.stmtSeriesRange = this.db.prepare(`
+      SELECT (SELECT MIN(time) FROM candles WHERE symbol = $symbol AND timeframe = $tf) AS first,
+             (SELECT MAX(time) FROM candles WHERE symbol = $symbol AND timeframe = $tf) AS last
     `);
   }
 
@@ -123,13 +128,12 @@ export class CandleStore {
     return Number(res.changes);
   }
 
-  stats(symbol: string): SeriesStats[] {
-    return this.db
-      .prepare(
-        `SELECT symbol, timeframe, COUNT(*) AS count, MIN(time) AS first, MAX(time) AS last
-         FROM candles WHERE symbol = ? GROUP BY timeframe`,
-      )
-      .all(symbol) as unknown as SeriesStats[];
+  /** ช่วงข้อมูลที่มี หรือ null ถ้ายังไม่มี */
+  seriesRange(symbol: string, tf: Timeframe): SeriesRange | null {
+    const row = this.stmtSeriesRange.get({ $symbol: symbol, $tf: tf }) as unknown as
+      | { first: number; last: number }
+      | { first: null; last: null };
+    return row.first === null ? null : { first: row.first, last: row.last };
   }
 
   close(): void {
