@@ -2,7 +2,7 @@ import type { Lesson } from './types';
 
 export const lesson: Lesson = {
   id: 'plan',
-  part: 4,
+  part: 5,
   title: 'อ่านแผนสัปดาห์',
   summary: 'เริ่มนับ เป้า และผิดทาง',
   steps: [

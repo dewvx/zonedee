@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { SeriesMarker, Time } from 'lightweight-charts';
 import type { LearnDraw, LearnQuestion } from '@zonedee/core';
 import { toChartTime } from '../chartTime';
-import { CandleChart } from '../components/CandleChart';
+import { CandleChart, type ChartCurve, type ChartPane } from '../components/CandleChart';
 import type { OverlayItem } from '../components/OverlayPrimitive';
 
 /** สีเดียวกับชั้นบนหน้ากราฟ (overlays.ts) */
@@ -32,12 +32,22 @@ export function LessonChart({ chart, extra = [], shown, resetKey, onPick, picked
   const visible = shown ?? total;
   const candles = useMemo(() => chart.candles.slice(0, visible), [chart, visible]);
 
-  const { overlays, markers } = useMemo(() => {
+  const { overlays, markers, curves, pane } = useMemo(() => {
     const at = (i: number) => toChartTime(chart.candles[Math.min(i, visible - 1)]!.time);
     const overlays: OverlayItem[] = [];
     const marks: { index: number; m: SeriesMarker<Time> }[] = [];
+    const curves: ChartCurve[] = [];
+    let pane: ChartPane | null = null;
     for (const d of [...chart.draw, ...extra]) {
       const c = TONE[d.tone];
+      if (d.kind === 'curve') {
+        curves.push({ values: d.values.slice(0, visible), color: c.line, title: d.label });
+        continue;
+      }
+      if (d.kind === 'pane') {
+        pane = { values: d.values.slice(0, visible), color: c.line, title: d.label, levels: d.levels, min: d.min, max: d.max };
+        continue;
+      }
       if (d.kind === 'mark') {
         if (d.index >= visible) continue;
         const above = d.side === 'above';
@@ -50,7 +60,7 @@ export function LessonChart({ chart, extra = [], shown, resetKey, onPick, picked
       else overlays.push({ ...common, kind: 'box', top: d.top, bottom: d.bottom, fill: c.fill, labelPos: 'left' });
     }
     if (picked) marks.push({ index: picked.index, m: { time: at(picked.index), position: 'atPriceMiddle', price: picked.price, shape: 'circle', color: TONE.warn.line, text: 'คุณคลิก' } });
-    return { overlays, markers: marks.sort((a, b) => a.index - b.index).map((x) => x.m) };
+    return { overlays, markers: marks.sort((a, b) => a.index - b.index).map((x) => x.m), curves, pane };
   }, [chart, extra, visible, picked]);
 
   const focus = useMemo(() => ({ from: -2, to: total + Math.max(3, total * 0.07) }), [total]);
@@ -62,6 +72,8 @@ export function LessonChart({ chart, extra = [], shown, resetKey, onPick, picked
       resetKey={resetKey}
       overlays={overlays}
       markers={markers}
+      curves={curves}
+      pane={pane}
       focus={focus}
       appendOnly={shown !== undefined}
       onChartClick={

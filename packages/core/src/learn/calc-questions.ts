@@ -8,7 +8,7 @@ import type { LearnQuestion, LessonId, QuestionInput } from './types';
 type Rng = () => number;
 
 const money = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const base = (lesson: LessonId, variant: string, q: QuestionInput): Pick<LearnQuestion, 'lesson' | 'variant' | 'symbol' | 'tf' | 'chart' | 'solution'> => ({
+export const base = (lesson: LessonId, variant: string, q: QuestionInput): Pick<LearnQuestion, 'lesson' | 'variant' | 'symbol' | 'tf' | 'chart' | 'solution'> => ({
   lesson, variant, symbol: q.symbol, tf: null, chart: null, solution: [],
 });
 /** ปัดระยะให้เป็นเลขกลมๆ คิดตามได้ */
@@ -130,7 +130,7 @@ export function sizeQuestion(variant: string, q: QuestionInput, rng: Rng): Learn
   };
 }
 
-// ── บท 14 ─────────────────────────────────────────────────────────────
+// ── บท 17 ─────────────────────────────────────────────────────────────
 
 const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}R`;
 

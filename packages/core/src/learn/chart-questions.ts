@@ -11,19 +11,19 @@ import { trendOf } from './trend';
 import type { LearnAnswer, LearnDraw, LearnQuestion, LessonId, QuestionInput, Tone } from './types';
 
 type Rng = () => number;
-type Made = LearnQuestion | null;
+export type Made = LearnQuestion | null;
 
 export const fmtPrice = (v: number, digits: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const pick = <T>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)]!;
-const choice = (options: [string, string][], correct: string): LearnAnswer => ({
+export const choice = (options: [string, string][], correct: string): LearnAnswer => ({
   kind: 'choice',
   options: options.map(([id, label]) => ({ id, label })),
   correct,
 });
 
 /** ตัดแท่งให้เหลือที่แสดง แล้วเลื่อน index ของสิ่งที่วาดตาม */
-function question(
+export function question(
   lesson: LessonId,
   variant: string,
   q: QuestionInput,
@@ -33,7 +33,9 @@ function question(
 ): LearnQuestion {
   const off = Math.max(0, all.length - view);
   const move = (d: LearnDraw): LearnDraw =>
-    d.kind === 'mark'
+    d.kind === 'curve' || d.kind === 'pane'
+      ? { ...d, values: d.values.slice(off) }
+      : d.kind === 'mark'
       ? { ...d, index: d.index - off }
       : { ...d, from: Math.max(0, d.from - off), to: d.to === null ? null : Math.max(0, d.to - off) };
   const answer = body.answer.kind === 'bar'
@@ -314,7 +316,7 @@ export function fvgQuestion(variant: string, q: QuestionInput, rng: Rng): Made {
   });
 }
 
-// ── บท 12 ─────────────────────────────────────────────────────────────
+// ── บท 15 ─────────────────────────────────────────────────────────────
 
 const OUTCOMES: [string, string][] = [
   ['hit', 'ถึงเป้า'],
@@ -388,7 +390,7 @@ export function planQuestion(variant: string, q: QuestionInput, rng: Rng): Made 
   };
 }
 
-// ── บท 13 ─────────────────────────────────────────────────────────────
+// ── บท 16 ─────────────────────────────────────────────────────────────
 
 export function stockQuestion(q: QuestionInput, rng: Rng): Made {
   const c = q.candles;

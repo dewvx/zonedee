@@ -61,7 +61,7 @@ data/            ไฟล์ SQLite (ราคา, journal, แจ้งเต�
 apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/App.tsx        แถบเมนูซ้าย + สลับหน้า (หน้ากราฟเปิดค้างไว้) + ปุ่มสลับธีม
   src/theme.ts       ธีมมืด/สว่าง (จำใน localStorage) + สีของกราฟ canvas
-  src/learn/         เนื้อหา 14 บท (lessons/), แบบฝึก, กราฟบทเรียน, ตัวจำลอง · ห้ามถามว่าราคาจะขึ้นหรือลง
+  src/learn/         เนื้อหา 17 บท (lessons/), แบบฝึก, กราฟบทเรียน, ตัวจำลอง · ห้ามถามว่าราคาจะขึ้นหรือลง
   src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
                      ScannerView, WatchlistView
   src/components/CandleChart.tsx  กราฟ — เวลาแสดงผลเลื่อนเป็นเวลาไทยใน toChartTime (ข้อมูลจริงยังเป็น UTC)

@@ -2,7 +2,7 @@ import type { Lesson } from './types';
 
 export const lesson: Lesson = {
   id: 'proof',
-  part: 4,
+  part: 5,
   title: 'พิสูจน์ก่อนเชื่อ',
   summary: 'สี่ด่านก่อนใช้เงินจริง',
   steps: [

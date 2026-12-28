@@ -26,6 +26,20 @@ export interface EmaSetting {
   color: string;
 }
 
+/** เส้นโค้งบนกราฟราคา — values ยาวเท่า candles */
+export interface ChartCurve {
+  values: readonly (number | null)[];
+  color: string;
+  title: string;
+}
+
+/** ช่องแยกใต้กราฟราคา (เช่น RSI) แกนคงที่ min–max พร้อมเส้นระดับ */
+export interface ChartPane extends ChartCurve {
+  levels: readonly number[];
+  min: number;
+  max: number;
+}
+
 interface Props {
   candles: Candle[];
   digits: number;
@@ -56,6 +70,8 @@ interface Props {
   wheel?: boolean;
   /** false = ไม่แสดงเส้นและป้ายราคาปิดล่าสุดบนแกน (กันสับสนกับเส้นที่วาดเอง) */
   lastPrice?: boolean;
+  curves?: ChartCurve[];
+  pane?: ChartPane | null;
   /** รับ handle ไว้สั่งถ่ายรูปกราฟ (journal) */
   apiRef?: { current: CandleChartHandle | null };
 }
@@ -79,7 +95,11 @@ export interface ChartPriceLine {
 const DRAG_HIT_PX = 6;
 
 const chartColors = (p: ChartPalette) => ({
-  layout: { background: { type: ColorType.Solid, color: p.bg }, textColor: p.text },
+  layout: {
+    background: { type: ColorType.Solid, color: p.bg },
+    textColor: p.text,
+    panes: { separatorColor: p.border, separatorHoverColor: p.border, enableResize: false },
+  },
   grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
   crosshair: {
     mode: CrosshairMode.Normal,
@@ -119,6 +139,8 @@ export function CandleChart({
   fitPrices,
   wheel = true,
   lastPrice = true,
+  curves,
+  pane,
   apiRef,
   onChartClick,
   onLineDrag,
@@ -346,6 +368,42 @@ export function CandleChart({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- focus ใช้เฉพาะตอน reset
   }, [candles, digits, emas, resetKey, lastBarOpen, pal]);
+
+  // เส้นโค้งและช่องล่าง — ช่องหายไปเองเมื่อเส้นสุดท้ายในช่องถูกลบ
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || (!curves?.length && !pane)) return;
+    const data = (values: readonly (number | null)[]) =>
+      candles.flatMap((c, i) => {
+        const v = values[i];
+        return v == null ? [] : [{ time: toChartTime(c.time), value: v }];
+      });
+    const common = { lineWidth: 2 as const, priceLineVisible: false, crosshairMarkerVisible: false };
+    const added = (curves ?? []).map((x) => {
+      const line = chart.addSeries(LineSeries, { ...common, color: x.color, title: x.title, lastValueVisible: false });
+      line.setData(data(x.values));
+      return line;
+    });
+    if (pane) {
+      const { min: minValue, max: maxValue } = pane;
+      const line = chart.addSeries(
+        LineSeries,
+        { ...common, color: pane.color, title: pane.title, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue, maxValue } }) },
+        1,
+      );
+      line.setData(data(pane.values));
+      line.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
+      for (const price of pane.levels)
+        line.createPriceLine({ price, color: palRef.current.crosshair, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' });
+      chart.panes()[0]?.setStretchFactor(2);
+      chart.panes()[1]?.setStretchFactor(1);
+      added.push(line);
+    }
+    return () => {
+      // กราฟถูกทิ้งไปแล้วตอนปิดหน้า
+      if (chartRef.current === chart) for (const s of added) chart.removeSeries(s);
+    };
+  }, [curves, pane, candles, pal]);
 
   // ชั้นที่วาดทับ (หลังตั้งข้อมูลแท่งแล้ว เพื่อให้หาพิกัดเวลาได้)
   useEffect(() => {

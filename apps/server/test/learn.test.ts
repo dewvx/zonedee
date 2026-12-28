@@ -68,7 +68,7 @@ describe('ออกโจทย์จากข้อมูลในเครื�
       }
   });
 
-  it('บทที่ใช้อ่านแผน: D1 forex ไม่มีแท่งเสาร์อาทิตย์ · บท 12 ดูผล 1 สัปดาห์ถัดไปพอดี', () => {
+  it('บทที่ใช้อ่านแผน: D1 forex ไม่มีแท่งเสาร์อาทิตย์ · บท 15 ดูผล 1 สัปดาห์ถัดไปพอดี', () => {
     fill();
     for (let s = 0; s < 12; s++) {
       const t = learn.question('trend', 'up', s);
@@ -114,7 +114,7 @@ describe('API', () => {
     for (let i = 0; i < 10; i++) expect((await post({ lesson: 'candle', correct: i > 1, detail: 'x' })).status).toBe(201);
     await post({ lesson: 'candle', correct: null });
     const states = (await (await fetch(base)).json()) as { lesson: string; state: string; count: number }[];
-    expect(states).toHaveLength(14);
+    expect(states).toHaveLength(17);
     expect(states[0]).toMatchObject({ lesson: 'candle', state: 'ready', count: 10 });
     expect(await (await fetch(`${base}/daily`)).json()).toEqual(Array(5).fill('candle'));
   });

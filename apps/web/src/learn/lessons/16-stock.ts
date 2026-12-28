@@ -2,7 +2,7 @@ import type { Lesson } from './types';
 
 export const lesson: Lesson = {
   id: 'stock',
-  part: 4,
+  part: 5,
   title: 'หุ้น',
   summary: 'ลงทุนยาวกับหุ้นซิ่งคนละเรื่องกัน',
   steps: [

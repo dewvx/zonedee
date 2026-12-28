@@ -2,6 +2,9 @@ import type { LessonId } from '@zonedee/core';
 
 /** ศัพท์ในแผนสัปดาห์ → บทที่สอนเรื่องนั้น (เรียงจากเจาะจงไปกว้าง) */
 const RULES: [RegExp, LessonId][] = [
+  [/\bSMA|เส้น(ค่า)?เฉลี่ย|moving average/i, 'sma'],
+  [/\bRSI/i, 'rsi'],
+  [/\bATR|ระยะแกว่ง/i, 'atr'],
   [/BOS|CHoCH|MSS|โครงสร้าง/i, 'structure'],
   [/FVG|Fair Value|Order Block|\bOB\b/i, 'fvg'],
   [/sweep|กวาด|สภาพคล่อง/i, 'sweep'],

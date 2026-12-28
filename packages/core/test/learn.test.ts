@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEARN, LESSON_IDS, TIMEFRAME_MS, VARIANTS, allLessonStates, atr, bucketStart, checkAnswer, createRng, detectFVGs, detectStructure, detectSweeps,
-  expectancyR, keyLevels, lessonState, makeQuestion, pickDaily, scoreScenario, simulateStreak, streakOdds, trendOf,
+  expectancyR, keyLevels, lessonState, rsi, sma, makeQuestion, pickDaily, scoreScenario, simulateStreak, streakOdds, trendOf,
   type Candle, type ContractSpec, type LearnQuestion, type LearnRecord, type LessonId, type QuestionInput, type Timeframe,
 } from '../src';
 
@@ -56,6 +56,10 @@ describe('ออกโจทย์', () => {
           const n = q.chart.candles.length;
           expect(n).toBeGreaterThanOrEqual(24);
           for (const d of [...q.chart.draw, ...q.solution]) {
+            if (d.kind === 'curve' || d.kind === 'pane') {
+              expect(d.values).toHaveLength(n);
+              continue;
+            }
             const at = d.kind === 'mark' ? [d.index] : [d.from, d.to ?? 0];
             for (const i of at) expect(Number.isInteger(i) && i >= 0 && i < n, `${d.label} ${i}`).toBe(true);
           }
@@ -194,6 +198,119 @@ describe('เทรนด์แบบยอดและก้น (D18)', () => {
   });
 });
 
+describe('ตัวเลขที่แผนใช้ (D19)', () => {
+  const curves = (q: LearnQuestion) => q.chart!.draw.flatMap((d) => (d.kind === 'curve' ? [d] : []));
+
+  it('เส้นเฉลี่ย: เฉลยตรงกับ sma ของแอป ห่างเส้นชัด และเส้นเต็มจอ', () => {
+    for (const v of ['above', 'below', 'between'])
+      for (const f of many('sma', v)) {
+        const c = upto(f);
+        const closes = c.map((b) => b.close);
+        const [fast, slow] = [sma(closes, 50), sma(closes, 200)];
+        const n = f.q.chart!.candles.length;
+        expect(curves(f.q).map((d) => d.values)).toEqual([fast.slice(-n), slow.slice(-n)]);
+        expect(curves(f.q).flatMap((d) => d.values)).not.toContain(null);
+        const gap = LEARN.smaMinDistance * atr(c, 14).at(-1)!;
+        const side = [fast, slow].map((x) => (closes.at(-1)! - x.at(-1)! >= gap ? 1 : closes.at(-1)! - x.at(-1)! <= -gap ? -1 : 0));
+        expect(side.includes(0)).toBe(false);
+        expect(f.q.answer).toMatchObject({ correct: side[0] !== side[1] ? 'between' : side[0] === 1 ? 'above' : 'below' });
+      }
+  });
+  it('เส้นไหนคือ 50 วัน: ชื่อเส้นตรงกับเฉลย และป้ายไม่เฉลยเอง', () => {
+    for (const v of ['which-a', 'which-b'])
+      for (const f of many('sma', v, 4)) {
+        const n = f.q.chart!.candles.length;
+        const fast = sma(upto(f).map((b) => b.close), 50).slice(-n);
+        const right = curves(f.q).find((d) => d.label === (v === 'which-a' ? 'A' : 'B'))!;
+        expect(right.values).toEqual(fast);
+        expect(curves(f.q).map((d) => d.label)).toEqual(['A', 'B']);
+        expect(f.q.answer).toMatchObject({ correct: v === 'which-a' ? 'a' : 'b' });
+      }
+  });
+  it('คิดเส้นเฉลี่ย 5 วันจากเลขกลมๆ', () => {
+    for (const { q } of many('sma', 'calc')) {
+      const v = q.facts.map((x) => Number(x.value.replace('$', '')));
+      expect(v).toHaveLength(5);
+      const mean = v.reduce((a, b) => a + b, 0) / 5;
+      expect(Number.isInteger(mean)).toBe(true);
+      expect(new Set(v).size).toBeGreaterThan(2);
+      expect(checkAnswer(q, mean)).toBe(true);
+      expect(checkAnswer(q, mean + 1)).toBe(false);
+    }
+  });
+
+  it('RSI: เฉลยตรงกับ rsi ของแอป และช่อง RSI โผล่ตอนเฉลยเท่านั้น', () => {
+    const ok = { high: (r: number) => r >= LEARN.rsiHigh, low: (r: number) => r <= LEARN.rsiLow, mid: (r: number) => r >= LEARN.rsiMid[0] && r <= LEARN.rsiMid[1] };
+    for (const v of ['high', 'mid', 'low'] as const)
+      for (const f of many('rsi', v)) {
+        const n = f.q.chart!.candles.length;
+        const r = rsi(upto(f).map((b) => b.close), 14);
+        expect(ok[v](r.at(-1)!), `${v} ${r.at(-1)}`).toBe(true);
+        const c = upto(f);
+        const move = (c.at(-1)!.close - c.at(-15)!.close) / atr(c, 14).at(-1)!;
+        expect(v === 'high' ? move >= LEARN.rsiMinMove : v === 'low' ? move <= -LEARN.rsiMinMove : Math.abs(move) <= LEARN.rsiMidMove, `${v} ${move}`).toBe(true);
+        expect(f.q.answer).toMatchObject({ correct: v });
+        expect(f.q.chart!.draw.some((d) => d.kind === 'pane')).toBe(false);
+        expect(f.q.prompt).not.toMatch(/\d\d\.\d/);
+        expect(f.q.solution).toEqual([expect.objectContaining({ kind: 'pane', values: r.slice(-n), levels: [30, 70], min: 0, max: 100 })]);
+      }
+  });
+  it('แปลค่า RSI: สูงกว่า 50 = แรงขึ้นมากกว่า ไม่ใช่โอกาสหรือการกลับตัว', () => {
+    for (const [v, right] of [['mean-up', 'up'], ['mean-down', 'down']] as const)
+      for (const { q } of many('rsi', v)) {
+        const value = Number(q.facts.find((x) => x.label.startsWith('RSI'))!.value);
+        expect(value > 50).toBe(right === 'up');
+        expect(Math.abs(value - 50)).toBeGreaterThanOrEqual(LEARN.rsiMeanMin);
+        expect(q.answer).toMatchObject({ correct: right });
+        for (const wrong of ['turn', 'chance', right === 'up' ? 'down' : 'up']) expect(checkAnswer(q, wrong)).toBe(false);
+      }
+  });
+
+  it('ATR: ความกว้างแท่งเทียบกับ ATR ของวันก่อนหน้า ข้ามวันที่มีช่องว่างราคา', () => {
+    for (const v of ['narrow', 'normal', 'wide'] as const)
+      for (const f of many('atr', v)) {
+        const c = upto(f);
+        const [prev, bar] = c.slice(-2) as [Candle, Candle];
+        const before = atr(c.slice(0, -1), 14).at(-1)!;
+        expect(prev.close).toBeGreaterThanOrEqual(bar.low);
+        expect(prev.close).toBeLessThanOrEqual(bar.high);
+        const k = (bar.high - bar.low) / before;
+        expect(v === 'narrow' ? k <= LEARN.barNarrow : v === 'wide' ? k >= LEARN.barWide : k >= LEARN.barNormal[0] && k <= LEARN.barNormal[1], `${v} ${k}`).toBe(true);
+        const ruler = f.q.chart!.draw.find((d) => d.kind === 'zone')!;
+        expect(ruler.kind === 'zone' && ruler.top - ruler.bottom).toBeCloseTo(before, 6);
+        expect(f.q.answer).toMatchObject({ correct: v });
+      }
+  });
+  it('แท่งที่เปิดกระโดดไม่ถูกเอามาถาม', () => {
+    const { inp } = find('atr', 'wide');
+    // ทุกแท่งเปิดห่างจากราคาปิดก่อนหน้า
+    let shift = 0;
+    const gappy = inp.candles.map((c, i) => {
+      shift += i % 2 ? 40 : -40;
+      return { ...c, open: c.open + shift, high: c.high + shift, low: c.low + shift, close: c.close + shift };
+    });
+    for (const v of ['narrow', 'normal', 'wide']) expect(makeQuestion('atr', v, { ...inp, candles: gappy }, createRng(1))).toBeNull();
+  });
+  it('ระยะเป็นกี่เท่าของ ATR และ ATR เปลี่ยนแปลว่าอะไร', () => {
+    const num = (q: LearnQuestion, k: number) => Number(q.facts[k]!.value.replace(/,/g, ''));
+    for (const { q } of many('atr', 'times')) {
+      expect(checkAnswer(q, num(q, 2) / num(q, 1))).toBe(true);
+      expect(checkAnswer(q, num(q, 1) / num(q, 2) + 5)).toBe(false);
+    }
+    for (const v of ['mean-wider', 'mean-narrower'] as const)
+      for (const { q } of many('atr', v, 4)) {
+        const ratio = num(q, 2) / num(q, 1);
+        expect(v === 'mean-wider' ? ratio : 1 / ratio).toBeGreaterThanOrEqual(LEARN.atrChange - 0.02);
+        expect(q.answer).toMatchObject({ correct: v === 'mean-wider' ? 'wider' : 'narrower' });
+        for (const wrong of ['bull', 'bear']) expect(checkAnswer(q, wrong)).toBe(false);
+      }
+  });
+  it('ประวัติสั้นกว่าเส้น 200 วัน → ไม่ออกโจทย์ที่เส้นขาด', () => {
+    const { inp } = find('sma', 'above');
+    for (const v of ['above', 'below', 'between', 'which-a']) expect(makeQuestion('sma', v, { ...inp, candles: inp.candles.slice(-250) }, createRng(1))).toBeNull();
+  });
+});
+
 describe('โจทย์คำนวณ', () => {
   const num = (q: LearnQuestion) => q.answer as Extract<LearnQuestion['answer'], { kind: 'number' }>;
   const fact = (q: LearnQuestion, label: string) => Number(q.facts.find((f) => f.label === label)!.value.replace(/[^\d.-]/g, ''));
@@ -229,7 +346,7 @@ describe('โจทย์คำนวณ', () => {
   it('หุ้นเปิดข้าม SL เสียมากกว่า 1R เสมอ', () => {
     for (const { q } of many('stock', 'gap', 6)) expect(num(q).shown).toBeLessThan(-1.2);
   });
-  it('บท 14: ด่านก่อนหน้าผ่านหมด ด่านที่ถามไม่ผ่านจริง', () => {
+  it('บท 17: ด่านก่อนหน้าผ่านหมด ด่านที่ถามไม่ผ่านจริง', () => {
     VARIANTS.proof.forEach((v, k) => {
       for (const { q } of many('proof', v, 6)) {
         const pass = [fact(q, 'จำนวนไม้') >= 100, fact(q, 'เฉลี่ยหลังหักต้นทุน') > 0, fact(q, 'ช่วงที่กันไว้ (ไม่เคยใช้ปรับกฎ)') > 0, fact(q, 'ดีกว่าการเข้าสุ่ม') >= 95];
