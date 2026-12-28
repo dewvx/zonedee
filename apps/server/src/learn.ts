@@ -44,7 +44,7 @@ const PICK = {
   /** อ่าน H1/H4 ทีละก้อน แล้วสุ่มจุดในก้อน — ไม่ต้องโหลดทั้งประวัติ */
   chunk: 3000,
   cacheMs: 60 * 60_000,
-  /** โอกาสที่จะลองทอง/forex ก่อนหุ้น */
+  /** โอกาสที่จะลองทอง/forex ก่อนหุ้น (ตัวอย่างในบทเรียนที่ใส่ seed ใช้ทอง/forex ก่อนเสมอ) */
   forexFirst: 0.65,
   /** แท่งก่อนสัปดาห์ที่ดูผล (บท 12) */
   weekContext: 40,
@@ -165,7 +165,7 @@ export function createLearnService(deps: LearnDeps) {
     const calcOnly = lessonId === 'cost' || lessonId === 'size';
     const some = shuffle(stocks, rng).slice(0, 3);
     const fx = shuffle(forex, rng);
-    const pool = lessonId === 'stock' ? shuffle(stocks, rng) : calcOnly || lessonId === 'timeframe' ? fx : rng() < PICK.forexFirst ? [...fx, ...some] : [...some, ...fx];
+    const pool = lessonId === 'stock' ? shuffle(stocks, rng) : calcOnly || lessonId === 'timeframe' ? fx : seed !== undefined || rng() < PICK.forexFirst ? [...fx, ...some] : [...some, ...fx];
     for (const cfg of pool) {
       const tf = shuffle(cfg.market === 'us-stock' ? TFS[lessonId].filter((t) => t === 'D1') : TFS[lessonId], rng)[0];
       if (!tf) continue;

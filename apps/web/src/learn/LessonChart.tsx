@@ -45,7 +45,7 @@ export function LessonChart({ chart, extra = [], shown, resetKey, onPick, picked
         continue;
       }
       if (d.from >= visible) continue;
-      const common = { start: at(d.from), end: d.to === null ? null : at(d.to), stroke: c.line, label: d.label, labelColor: c.line };
+      const common = { start: at(d.from), end: d.to === null ? null : at(d.to), stroke: c.line, label: d.label || undefined, labelColor: c.line };
       if (d.kind === 'line') overlays.push({ ...common, kind: 'line', price: d.price, lineWidth: 2, dashed: true });
       else overlays.push({ ...common, kind: 'box', top: d.top, bottom: d.bottom, fill: c.fill, labelPos: 'left' });
     }
@@ -53,7 +53,7 @@ export function LessonChart({ chart, extra = [], shown, resetKey, onPick, picked
     return { overlays, markers: marks.sort((a, b) => a.index - b.index).map((x) => x.m) };
   }, [chart, extra, visible, picked]);
 
-  const focus = useMemo(() => ({ from: -2, to: total + 8 }), [total]);
+  const focus = useMemo(() => ({ from: -2, to: total + Math.max(3, total * 0.07) }), [total]);
   return (
     <CandleChart
       candles={candles}

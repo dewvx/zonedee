@@ -54,7 +54,7 @@ describe('ออกโจทย์', () => {
         expect(checkAnswer(q, right)).toBe(true);
         if (q.chart) {
           const n = q.chart.candles.length;
-          expect(n).toBeGreaterThanOrEqual(40);
+          expect(n).toBeGreaterThanOrEqual(24);
           for (const d of [...q.chart.draw, ...q.solution]) {
             const at = d.kind === 'mark' ? [d.index] : [d.from, d.to ?? 0];
             for (const i of at) expect(Number.isInteger(i) && i >= 0 && i < n, `${d.label} ${i}`).toBe(true);
@@ -174,6 +174,16 @@ describe('เทรนด์แบบยอดและก้น (D18)', () => {
     ['ยอดสูงขึ้นแต่ก้นเท่าเดิม = กำกวม', [100, 90, 104, 90, 112, 102], null],
   ] as const)('%s', (_n, pts, want) => expect(trendOf(zig([...pts]))!.label).toBe(want));
   it('ยอด/ก้นไม่พอ → null', () => expect(trendOf(zig([100, 110, 100]))).toBeNull());
+  it('ข้ามข้อที่ราคาปิดหลุดก้น/ยอดล่าสุดไปแล้ว (เทรนด์เสียรูป)', () => {
+    for (const v of VARIANTS.trend)
+      for (const f of many('trend', v, 25)) {
+        const t = trendOf(f.inp.candles)!;
+        const after = (i: number) => f.inp.candles.slice(i + 1).map((c) => c.close);
+        const [h, l] = [t.highs[1], t.lows[1]];
+        if (v !== 'down') expect(Math.min(...after(l.pivotIndex))).toBeGreaterThanOrEqual(v === 'side' ? Math.min(t.lows[0].price, l.price) : l.price);
+        if (v !== 'up') expect(Math.max(...after(h.pivotIndex))).toBeLessThanOrEqual(v === 'side' ? Math.max(t.highs[0].price, h.price) : h.price);
+      }
+  });
   it('ข้ามข้อที่ภาพทั้งจอสวนกับคำตอบ', () => {
     for (const v of ['up', 'down'])
       for (const f of many('trend', v)) {

@@ -57,7 +57,7 @@ export function candleQuestion(variant: string, q: QuestionInput, rng: Rng): Mad
   const n = q.candles.length;
   const a = lastAtr(q.candles);
   if (!a || n < 80) return null;
-  const i = n - 1 - Math.floor(rng() * 25);
+  const i = n - 1 - Math.floor(rng() * 20);
   const c = q.candles[i]!;
   const p = (v: number) => fmtPrice(v, q.digits);
   const mark: LearnDraw = { kind: 'mark', index: i, side: 'above', label: 'แท่งนี้', tone: 'info' };
@@ -65,7 +65,7 @@ export function candleQuestion(variant: string, q: QuestionInput, rng: Rng): Mad
   if (variant.startsWith('body')) {
     const up = variant === 'body-up';
     if (up ? c.close - c.open < min : c.open - c.close < min) return null;
-    return question('candle', variant, q, q.candles, 50, {
+    return question('candle', variant, q, q.candles, LEARN.view.candle, {
       prompt: 'แท่งที่ชี้ ราคาปิดอยู่สูงหรือต่ำกว่าราคาเปิด',
       draw: [mark],
       answer: choice([['up', 'ปิดสูงกว่าเปิด'], ['down', 'ปิดต่ำกว่าเปิด']], up ? 'up' : 'down'),
@@ -78,7 +78,7 @@ export function candleQuestion(variant: string, q: QuestionInput, rng: Rng): Mad
   if (isUpper ? upper - lower < min : lower - upper < min) return null;
   const top = Math.max(c.open, c.close);
   const bottom = Math.min(c.open, c.close);
-  return question('candle', variant, q, q.candles, 50, {
+  return question('candle', variant, q, q.candles, LEARN.view.candle, {
     prompt: 'แท่งที่ชี้ ไส้ข้างไหนยาวกว่า',
     draw: [mark],
     answer: choice([['upper', 'ไส้บน'], ['lower', 'ไส้ล่าง']], isUpper ? 'upper' : 'lower'),
@@ -96,7 +96,7 @@ export function timeframeQuestion(variant: string, q: QuestionInput, rng: Rng): 
   const a = lastAtr(c);
   if (!a || c.length < 80 || q.tf !== 'H1') return null;
   // หาแท่ง H4 ที่มี H1 ครบ 4 แท่ง
-  let i = c.length - 4 - Math.floor(rng() * 20);
+  let i = c.length - 4 - Math.floor(rng() * 6);
   while (i > 0 && bucketStart(c[i]!.time, 'H4') !== c[i]!.time) i--;
   const four = c.slice(i, i + 4);
   if (four.length < 4 || four.some((b, k) => b.time !== c[i]!.time + k * 3_600_000)) return null;
@@ -108,9 +108,9 @@ export function timeframeQuestion(variant: string, q: QuestionInput, rng: Rng): 
   const bottom = Math.min(...four.map((b) => b.low));
   const word = side === 'high' ? 'สูงสุด' : 'ต่ำสุด';
   const value = fmtPrice(side === 'high' ? top : bottom, q.digits);
-  return question('timeframe', variant, q, c, 50, {
+  return question('timeframe', variant, q, c, LEARN.view.timeframe, {
     prompt: `4 แท่ง H1 ที่ระบายสีรวมกันเป็นแท่ง H4 หนึ่งแท่ง คลิกแท่งที่ทำจุด${word}ของแท่ง H4 นั้น`,
-    draw: [{ kind: 'zone', from: i, to: i + 3, top, bottom, label: 'แท่ง H4', tone: 'info' }],
+    draw: [{ kind: 'zone', from: i, to: i + 3, top, bottom, label: '', tone: 'info' }],
     answer: { kind: 'bar', from: i, to: i + 3, correct: i + best },
     explain: `แท่งที่ ${best + 1} ทำจุด${word}ที่ ${value} ตัวเลขนี้จึงเป็นจุด${word}ของแท่ง H4 ด้วย`,
     solution: [{ kind: 'mark', index: i + best, side: side === 'high' ? 'above' : 'below', label: `จุด${word}`, tone: 'bull' }],
@@ -138,6 +138,11 @@ export function trendQuestion(variant: string, q: QuestionInput): Made {
   const p = (v: number) => fmtPrice(v, q.digits);
   const [h1, h2] = t.highs;
   const [l1, l2] = t.lows;
+  // ราคาปิดหลุดก้นล่าสุดของขาขึ้น / ยอดล่าสุดของขาลง / กรอบของช่วงไม่มีทิศ = รูปเสียแล้ว ไม่เอามาถาม
+  const floor = variant === 'side' ? Math.min(l1.price, l2.price) : l2.price;
+  const ceil = variant === 'side' ? Math.max(h1.price, h2.price) : h2.price;
+  if (variant !== 'down' && c.slice(l2.pivotIndex + 1).some((b) => b.close < floor)) return null;
+  if (variant !== 'up' && c.slice(h2.pivotIndex + 1).some((b) => b.close > ceil)) return null;
   const cmp = (x: number, y: number) =>
     Math.abs(y - x) <= LEARN.trendFlat * a ? 'อยู่ระดับใกล้กัน' : y > x ? 'สูงขึ้น' : 'ต่ำลง';
   const why = `ยอดจาก ${p(h1.price)} เป็น ${p(h2.price)} (${cmp(h1.price, h2.price)}) ก้นจาก ${p(l1.price)} เป็น ${p(l2.price)} (${cmp(l1.price, l2.price)})`;
@@ -291,7 +296,7 @@ export function fvgQuestion(variant: string, q: QuestionInput, rng: Rng): Made {
   const bull = x.high < z.low;
   const top = bull ? z.low : x.low;
   const bottom = bull ? x.high : z.high;
-  return question('fvg', variant, q, c, 40, {
+  return question('fvg', variant, q, c, LEARN.view.fvg, {
     prompt: '3 แท่งขวาสุดที่ทำเครื่องหมาย มีช่องว่าง (FVG) ไหม',
     draw: [
       { kind: 'mark', index: i - 2, side: 'above', label: '1', tone: 'info' },
@@ -402,7 +407,7 @@ export function stockQuestion(q: QuestionInput, rng: Rng): Made {
   const open = c[i]!.open;
   const r = (open - entry) / (entry - sl);
   const p = (v: number) => fmtPrice(v, q.digits);
-  const made = question('stock', 'gap', q, c.slice(0, i + 1), 60, {
+  const made = question('stock', 'gap', q, c.slice(0, i + 1), LEARN.view.stock, {
     prompt: 'ซื้อไว้ตอนปิดวันก่อน วันนี้ตลาดเปิดกระโดดลงข้าม SL จะขาดทุนจริงกี่ R (ใส่ลบถ้าขาดทุน)',
     draw: [
       { kind: 'line', from: i - 1, to: null, price: entry, label: 'ซื้อ', tone: 'info' },
