@@ -10,6 +10,9 @@ import type {
   Candle,
   ContractSpec,
   D1Cutoff,
+  PracticeDecision,
+  PracticeRecord,
+  PracticeSummary,
   DetectorConfig,
   GridSearchRow,
   Market,
@@ -284,9 +287,37 @@ export interface JournalEntry {
   followedPlan: boolean | null;
   tags: string[];
   images: string[];
+  /** ไม้ฝึก (null = ของจริง) */
+  practice: PracticeRecord | null;
+  /** หน้าเว็บเติมเอง: ไม้ฝึกวางในปฏิทินตามวันที่ฝึก */
+  calendarTime?: number;
 }
 
-export type JournalInput = Partial<Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt' | 'r' | 'images'>>;
+export type JournalInput = Partial<Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt' | 'r' | 'images' | 'practice' | 'calendarTime'>>;
+
+// ── ฝึกเทรดเป็นขั้น ────────────────────────────────────────────────────
+
+export interface PracticeRound {
+  id: string;
+  symbol: string;
+  tf: Timeframe;
+  digits: number;
+  candles: Candle[];
+  spec: ContractSpec;
+  spreadPoints: number;
+}
+export interface PracticeSubmit {
+  id: string;
+  decision: PracticeDecision;
+  reasons: string[];
+  note: string;
+  sl: number | null;
+  tp: number | null;
+  balance: number;
+}
+export const fetchPracticeSummary = () => request<PracticeSummary>('/api/practice');
+export const fetchPracticeRound = (symbol: string, tf: Timeframe) => request<PracticeRound>(`/api/practice/round?symbol=${symbol}&tf=${tf}`);
+export const submitPractice = (input: PracticeSubmit) => postJson<{ entry: JournalEntry; future: Candle[]; summary: PracticeSummary }>('/api/practice', input);
 
 export const fetchJournal = () => request<JournalEntry[]>('/api/journal');
 export const createJournal = (input: JournalInput & { image?: string }) => postJson<JournalEntry>('/api/journal', input);

@@ -6,9 +6,9 @@ import { setTheme, useTheme } from './theme';
 import AlertsView from './views/AlertsView';
 import BacktestView from './views/BacktestView';
 import ChartView, { type ChartNav } from './views/ChartView';
-import JournalView from './views/JournalView';
+import JournalView, { type JournalKind } from './views/JournalView';
 import LearnView, { type LearnNav } from './views/LearnView';
-import ReplayView from './views/ReplayView';
+import ReplayView, { rememberReplayMode } from './views/ReplayView';
 import ScannerView from './views/ScannerView';
 import WatchlistView from './views/WatchlistView';
 import WeeklyView from './views/WeeklyView';
@@ -52,6 +52,7 @@ export default function App() {
   const [tab, setTab] = useState<TabId>(loadTab);
   const [nav, setNav] = useState<ChartNav | null>(null);
   const [learnNav, setLearnNav] = useState<LearnNav | null>(null);
+  const [journalKind, setJournalKind] = useState<JournalKind>('real');
   useEffect(() => {
     try {
       localStorage.setItem(TAB_KEY, tab);
@@ -111,6 +112,12 @@ export default function App() {
     setTab('learn');
   };
 
+  /** ปุ่ม "ฝึกตัดสินใจ" ในหน้าเรียนรู้ → โหมดเป็นขั้นเสมอ */
+  const openPractice = () => {
+    rememberReplayMode('steps');
+    setTab('replay');
+  };
+
   return (
     <div className="flex h-full bg-bg text-fg">
       <nav className="flex w-[4.5rem] shrink-0 flex-col items-center border-r border-line bg-panel pb-3 pt-3">
@@ -123,6 +130,7 @@ export default function App() {
             <button
               onClick={() => {
                 if (t.id === 'learn') setLearnNav(null);
+                if (t.id === 'journal') setJournalKind('real');
                 setTab(t.id);
               }}
               aria-current={tab === t.id ? 'page' : undefined}
@@ -162,7 +170,7 @@ export default function App() {
       )}
       {tab === 'learn' && (
         <div className="min-w-0 flex-1">
-          <LearnView nav={learnNav} onOpenReplay={() => setTab('replay')} onOpenWeekly={() => setTab('weekly')} />
+          <LearnView nav={learnNav} onOpenReplay={openPractice} onOpenWeekly={() => setTab('weekly')} />
         </div>
       )}
       {tab === 'backtest' && (
@@ -172,12 +180,18 @@ export default function App() {
       )}
       {tab === 'replay' && (
         <div className="min-w-0 flex-1">
-          <ReplayView />
+          <ReplayView
+            onOpenLesson={openLesson}
+            onOpenJournal={() => {
+              setJournalKind('practice');
+              setTab('journal');
+            }}
+          />
         </div>
       )}
       {tab === 'journal' && (
         <div className="min-w-0 flex-1">
-          <JournalView />
+          <JournalView initialKind={journalKind} onOpenLesson={openLesson} />
         </div>
       )}
       {tab === 'alerts' && (

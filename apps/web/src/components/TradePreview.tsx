@@ -27,16 +27,26 @@ interface Props {
   tf: Timeframe;
   digits: number;
   trade: PreviewTrade;
+  /** แท่งวันแบบตัด 17:00 นิวยอร์ก (ไม้ฝึก D1 ลงเวลาเป็น 00:00 UTC ของวันซื้อขาย) */
+  nyDays?: boolean;
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
 }
 
+const NY_SHIFT = 3 * 3_600_000;
 const BARS_AFTER = 60;
 const BARS_TOTAL = 400;
 
 /** หน้าต่างดูเทรดบนกราฟจริง: กล่องกำไร/ขาดทุน + จุดเข้า/ออก */
-export function TradePreview({ symbol, tf, digits, trade, onClose, onPrev, onNext }: Props) {
+export function TradePreview({ symbol, tf, digits, trade: input, nyDays = false, onClose, onPrev, onNext }: Props) {
+  const ny = nyDays && tf === 'D1';
+  // แท่ง ny-close เริ่ม 21:00–22:00 UTC ของวันก่อน → เลื่อนเวลาให้ตรงแท่ง
+  const trade = useMemo<PreviewTrade>(
+    () => (ny ? { ...input, entryTime: input.entryTime - NY_SHIFT, exitTime: input.exitTime === null ? null : input.exitTime - NY_SHIFT } : input),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- เทรดเดิมเมื่อเวลาเข้าออกเดิม
+    [ny, input.entryTime, input.exitTime, input.entry, input.sl, input.tp],
+  );
   const tfMs = TIMEFRAME_MS[tf];
   const endTime = trade.exitTime ?? trade.entryTime;
   const key = `${symbol}:${tf}:${trade.entryTime}`;
@@ -48,13 +58,13 @@ export function TradePreview({ symbol, tf, digits, trade, onClose, onPrev, onNex
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    fetchCandles(symbol, tf, BARS_TOTAL, endTime + BARS_AFTER * tfMs)
+    fetchCandles(symbol, tf, BARS_TOTAL, endTime + BARS_AFTER * tfMs, ny ? 'ny-close' : undefined)
       .then((r) => !cancelled && setLoaded({ key, candles: r.candles }))
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
       cancelled = true;
     };
-  }, [symbol, tf, endTime, tfMs, key]);
+  }, [symbol, tf, endTime, tfMs, key, ny]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,7 +143,7 @@ export function TradePreview({ symbol, tf, digits, trade, onClose, onPrev, onNex
           </span>
           <span className="text-sm text-fg">{trade.title}</span>
           <span className="truncate text-xs text-muted">
-            {formatThaiTime(trade.entryTime)}
+            {formatThaiTime(input.entryTime)}
             {trade.subtitle ? ` · ${trade.subtitle}` : ''}
           </span>
           <div className="ml-auto flex items-center gap-1">

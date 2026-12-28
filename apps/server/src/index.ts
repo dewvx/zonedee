@@ -19,6 +19,7 @@ import { UserSymbolStore, createSymbolRegistry } from './user-symbols';
 import { WatchlistStore } from './watchlist';
 import { usStock } from './symbols';
 import { createLearnService } from './learn';
+import { createPracticeService } from './practice';
 import { createAgy } from './weekly/agy';
 import { WEEKLY } from './weekly/config';
 import { createDiscord } from './weekly/discord';
@@ -67,12 +68,13 @@ const weekly = createWeeklyService({
   dir: process.env.ZONEDEE_WEEKLY_DIR ?? resolve(import.meta.dirname, '../../../weekly'),
   log: console.log,
 });
+const journal = new JournalStore(DEFAULT_DB_PATH);
 const app = createApp({
   store,
   runFetch,
   getContract: createContractProvider(store, fetchMt5Info),
   dbPath: DEFAULT_DB_PATH,
-  journal: new JournalStore(DEFAULT_DB_PATH),
+  journal,
   alerts: { store: alertStore, engine, line },
   registry,
   userSymbols,
@@ -83,6 +85,7 @@ const app = createApp({
   news,
   weekly,
   learn: createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list }),
+  practice: createPracticeService({ store, journal, findSymbol: registry.find }),
 });
 engine.start(30_000);
 weekly.start();

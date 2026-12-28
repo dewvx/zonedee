@@ -115,7 +115,7 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
         <div className="border-t border-line px-5 py-3">
           <button className="btn btn-sm w-full" onClick={onOpenReplay}>
             <Icon name="replay" size={14} />
-            ฝึกตัดสินใจใน Replay
+            ฝึกตัดสินใจทีละไม้
           </button>
           <p className="mt-2 text-[11px] leading-relaxed text-faint">วางจุดผิดทางก่อน ดูผลรวมหลายสิบไม้ และใช้บัญชี demo ก่อนเงินจริง</p>
         </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { rMultiple, type Timeframe } from '@zonedee/core';
+import { rMultiple, type LessonId, type Timeframe } from '@zonedee/core';
 import {
   addJournalImage,
   createJournal,
@@ -20,6 +20,7 @@ import { Icon } from '../components/Icon';
 import { Empty, Note, Stat } from '../components/ui';
 import { TradePreview } from '../components/TradePreview';
 import { JournalCalendar } from '../components/JournalCalendar';
+import { PracticeEntry } from '../components/PracticeEntry';
 import { fmtPct, fmtR, formatThaiTime } from '../format';
 
 const STATUS_LABEL: Record<JournalStatus, string> = {
@@ -77,8 +78,29 @@ function NumField({ label, value, onChange, step = 'any' }: { label: string; val
   );
 }
 
-export default function JournalView() {
-  const [entries, setEntries] = useState<JournalEntry[]>([]);
+export type JournalKind = 'real' | 'practice';
+
+function KindSwitch({ kind, onChange }: { kind: JournalKind; onChange: (k: JournalKind) => void }) {
+  return (
+    <div className="seg flex text-xs" role="group" aria-label="ของจริงหรือไม้ฝึก">
+      <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={kind === 'real'} onClick={() => onChange('real')}>
+        ของจริง
+      </button>
+      <button type="button" className="flex-1 whitespace-nowrap" aria-pressed={kind === 'practice'} onClick={() => onChange('practice')}>
+        ฝึก
+      </button>
+    </div>
+  );
+}
+
+export default function JournalView({ initialKind = 'real', onOpenLesson }: { initialKind?: JournalKind; onOpenLesson?: (lesson: LessonId) => void }) {
+  const [all, setEntries] = useState<JournalEntry[]>([]);
+  // ของจริงกับไม้ฝึกแยกกันทุกที่: รายการ สถิติ และปฏิทิน
+  const [kind, setKind] = useState<JournalKind>(initialKind);
+  const entries = useMemo(
+    () => all.filter((e) => (e.practice !== null) === (kind === 'practice')).map((e) => (e.practice ? { ...e, calendarTime: e.createdAt } : e)),
+    [all, kind],
+  );
   const [symbols, setSymbols] = useState<SymbolSummary[]>([]);
   const [strategies, setStrategies] = useState<StrategyInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +156,14 @@ export default function JournalView() {
         setDraft(rest);
       }
     }
+  };
+  const changeKind = (k: JournalKind) => {
+    if (k === kind || (dirty && !window.confirm('ยังไม่ได้บันทึกที่แก้ไว้ — ทิ้งไหม?'))) return;
+    setKind(k);
+    setSelectedId(null);
+    setDirty(false);
+    setStatusFilter('all');
+    setSymbolFilter('all');
   };
   const set = (patch: JournalInput) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -272,9 +302,32 @@ export default function JournalView() {
       followedPlan: draft.followedPlan ?? null,
       tags: draft.tags ?? [],
       images: selected?.images ?? [],
+      practice: null,
     };
     setPreviewTrade(draftTrade);
   };
+
+  const preview = previewTrade && previewTrade.tf && previewTrade.entryTime && previewTrade.entryPrice != null && previewTrade.sl != null && previewTrade.tp != null && (
+    <TradePreview
+      symbol={previewTrade.symbol}
+      tf={previewTrade.tf}
+      digits={symbols.find((s) => s.symbol === previewTrade.symbol)?.digits ?? digits}
+      nyDays={previewTrade.practice !== null}
+      trade={{
+        direction: previewTrade.direction ?? 'long',
+        entryTime: previewTrade.entryTime,
+        exitTime: previewTrade.exitTime ?? null,
+        entry: previewTrade.entryPrice,
+        sl: previewTrade.sl,
+        tp: previewTrade.tp,
+        exit: previewTrade.exitPrice ?? null,
+        r: previewTrade.r,
+        title: `${previewTrade.symbol} ${previewTrade.tf}`,
+        subtitle: previewTrade.setup || undefined,
+      }}
+      onClose={() => setPreviewTrade(null)}
+    />
+  );
 
   // ── มุมมองปฏิทิน (Trade Calendar) ──────────────────────────
   if (viewMode === 'calendar') {
@@ -290,6 +343,7 @@ export default function JournalView() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <KindSwitch kind={kind} onChange={changeKind} />
             <div className="seg text-xs" role="group" aria-label="สลับมุมมอง">
               <button
                 type="button"
@@ -309,17 +363,19 @@ export default function JournalView() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                select('new');
-                changeViewMode('list');
-              }}
-              className="btn btn-primary btn-sm ml-1"
-            >
-              <Icon name="plus" size={14} />
-              บันทึกใหม่
-            </button>
+            {kind === 'real' && (
+              <button
+                type="button"
+                onClick={() => {
+                  select('new');
+                  changeViewMode('list');
+                }}
+                className="btn btn-primary btn-sm ml-1"
+              >
+                <Icon name="plus" size={14} />
+                บันทึกใหม่
+              </button>
+            )}
           </div>
         </header>
 
@@ -335,35 +391,20 @@ export default function JournalView() {
                 changeViewMode('list');
               }}
               onPreviewTrade={(trade) => setPreviewTrade(trade)}
-              onNewTrade={() => {
-                select('new');
-                changeViewMode('list');
-              }}
+              onNewTrade={
+                kind === 'real'
+                  ? () => {
+                      select('new');
+                      changeViewMode('list');
+                    }
+                  : undefined
+              }
               onViewImage={(imgName) => setBigImage(imgName)}
             />
           </div>
         </main>
 
-        {previewTrade && previewTrade.tf && previewTrade.entryTime && previewTrade.entryPrice != null && previewTrade.sl != null && previewTrade.tp != null && (
-          <TradePreview
-            symbol={previewTrade.symbol}
-            tf={previewTrade.tf}
-            digits={symbols.find((s) => s.symbol === previewTrade.symbol)?.digits ?? digits}
-            trade={{
-              direction: previewTrade.direction ?? 'long',
-              entryTime: previewTrade.entryTime,
-              exitTime: previewTrade.exitTime ?? null,
-              entry: previewTrade.entryPrice,
-              sl: previewTrade.sl,
-              tp: previewTrade.tp,
-              exit: previewTrade.exitPrice ?? null,
-              r: previewTrade.r,
-              title: `${previewTrade.symbol} ${previewTrade.tf}`,
-              subtitle: previewTrade.setup || undefined,
-            }}
-            onClose={() => setPreviewTrade(null)}
-          />
-        )}
+        {preview}
         {bigImage && (
           <div className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-6" onClick={() => setBigImage(null)}>
             <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded border border-line" />
@@ -381,13 +422,16 @@ export default function JournalView() {
           <div className="flex items-center">
             <div>
               <h1 className="text-[15px] font-semibold leading-tight text-fg">Journal</h1>
-              <p className="text-xs text-muted">จดทุกไม้ ทั้งที่ชนะและแพ้</p>
+              <p className="text-xs text-muted">{kind === 'real' ? 'จดทุกไม้ ทั้งที่ชนะและแพ้' : 'ไม้จากโหมดฝึก ไม่ใช่เงินจริง'}</p>
             </div>
-            <button onClick={() => select('new')} className="btn btn-primary btn-sm ml-auto">
-              <Icon name="plus" size={14} />
-              บันทึกใหม่
-            </button>
+            {kind === 'real' && (
+              <button onClick={() => select('new')} className="btn btn-primary btn-sm ml-auto">
+                <Icon name="plus" size={14} />
+                บันทึกใหม่
+              </button>
+            )}
           </div>
+          <KindSwitch kind={kind} onChange={changeKind} />
 
           {/* สลับมุมมอง รายการ vs ปฏิทิน */}
           <div className="seg flex w-full" role="group" aria-label="สลับมุมมอง">
@@ -415,18 +459,24 @@ export default function JournalView() {
             <Stat label="ชนะ" value={stats.closed ? fmtPct(stats.wins / stats.closed) : '-'} />
             <Stat label="รวม" value={fmtR(stats.totalR, 1)} tone={stats.totalR > 0 ? 'up' : stats.totalR < 0 ? 'down' : undefined} />
             <Stat label="เฉลี่ย/ไม้" value={stats.closed ? fmtR(stats.avgR) : '-'} />
-            <Stat label="กำไร (เงิน)" value={stats.pnl.toFixed(2)} tone={stats.pnl > 0 ? 'up' : stats.pnl < 0 ? 'down' : undefined} />
-            <Stat label="ทำตามแผน" value={stats.followRate === null ? '-' : fmtPct(stats.followRate)} />
+            {kind === 'real' ? (
+              <>
+                <Stat label="กำไร (เงิน)" value={stats.pnl.toFixed(2)} tone={stats.pnl > 0 ? 'up' : stats.pnl < 0 ? 'down' : undefined} />
+                <Stat label="ทำตามแผน" value={stats.followRate === null ? '-' : fmtPct(stats.followRate)} />
+              </>
+            ) : (
+              <Stat label="ไม่เทรด" value={entries.filter((e) => e.practice?.decision === 'skip').length} />
+            )}
           </div>
           {stats.byStrategy.length > 0 && (
             <div>
-              <div className="mb-1 text-xs font-medium text-fg-2">แยกตามท่า</div>
+              <div className="mb-1 text-xs font-medium text-fg-2">{kind === 'real' ? 'แยกตามท่า' : 'แยกตามเหตุผลแรก'}</div>
               <table className="w-full text-xs">
                 <tbody>
                   {stats.byStrategy.slice(0, 5).map(([k, v]) => (
                     <tr key={k} className="text-muted">
-                      <td className="max-w-0 truncate py-0.5 pr-2">{strategyName(k)}</td>
-                      <td className="text-right tabular-nums">{v.n} ไม้</td>
+                      <td className="w-full max-w-0 truncate py-0.5 pr-2">{strategyName(k)}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{v.n} ไม้</td>
                       <td className="pl-2 text-right tabular-nums">{fmtPct(v.wins / v.n)}</td>
                       <td className={`pl-2 text-right font-medium tabular-nums ${v.r >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtR(v.r, 1)}</td>
                     </tr>
@@ -455,7 +505,9 @@ export default function JournalView() {
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
           {filtered.length === 0 && (
             <li className="p-3 text-xs leading-relaxed text-muted">
-              ยังไม่มีบันทึก — กด "บันทึกใหม่" หรือในหน้ากราฟเปิด "คำนวณ lot" วาง Entry/SL/TP แล้วกด "บันทึกลง Journal" (ได้รูปกราฟติดมาด้วย)
+              {kind === 'real'
+                ? 'ยังไม่มีบันทึก — กด "บันทึกใหม่" หรือในหน้ากราฟเปิด "คำนวณ lot" วาง Entry/SL/TP แล้วกด "บันทึกลง Journal" (ได้รูปกราฟติดมาด้วย)'
+                : 'ยังไม่มีไม้ฝึก — เปิดหน้า Replay แล้วเลือก "ฝึกเป็นขั้น"'}
             </li>
           )}
           {filtered.map((e) => (
@@ -464,16 +516,20 @@ export default function JournalView() {
                 onClick={() => select(e.id)}
                 className={`mb-0.5 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-hover ${selectedId === e.id ? 'bg-hover' : ''}`}
               >
-                <span className={`badge w-12 justify-center ${e.direction === 'long' ? 'bg-bull/12 text-bull' : 'bg-bear/12 text-bear'}`}>
-                  {e.direction === 'long' ? 'BUY' : 'SELL'}
-                </span>
+                {e.practice?.decision === 'skip' ? (
+                  <span className="badge w-12 justify-center bg-hover text-muted">ข้าม</span>
+                ) : (
+                  <span className={`badge w-12 justify-center ${e.direction === 'long' ? 'bg-bull/12 text-bull' : 'bg-bear/12 text-bear'}`}>
+                    {e.direction === 'long' ? 'BUY' : 'SELL'}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-fg">
                     {e.symbol} {e.tf ?? ''}
                     {e.strategy && <span className="font-normal text-muted"> — {strategyName(e.strategy)}</span>}
                   </span>
                   <span className="block text-xs text-faint">
-                    {formatThaiTime(e.entryTime ?? e.createdAt)}
+                    {e.practice ? `ฝึกเมื่อ ${formatThaiTime(e.createdAt)}` : formatThaiTime(e.entryTime ?? e.createdAt)}
                     {e.images.length > 0 && ` · รูป ${e.images.length}`}
                   </span>
                 </span>
@@ -491,7 +547,32 @@ export default function JournalView() {
       {/* ── รายละเอียด ─────────────────────────────────────── */}
       <main className="min-w-0 flex-1 overflow-y-auto p-6">
         {error && <Note kind="bad">{error}</Note>}
-        {selectedId === null ? (
+        {kind === 'practice' ? (
+          selected?.practice ? (
+            <PracticeEntry
+              key={selected.id}
+              entry={selected}
+              digits={symbols.find((s) => s.symbol === selected.symbol)?.digits ?? 2}
+              onDirty={setDirty}
+              onSave={async (lesson) => {
+                try {
+                  await updateJournal(selected.id, { lesson });
+                  await reload();
+                  setDirty(false);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+              onDelete={() => void remove()}
+              onPreview={selected.r === null ? null : () => setPreviewTrade(selected)}
+              onOpenLesson={onOpenLesson}
+            />
+          ) : (
+            <Empty icon="journal" title="เลือกไม้ฝึกเพื่อย้อนดู">
+              อ่านเหตุผลที่คิดไว้ตอนนั้นเทียบกับสิ่งที่เกิดขึ้นจริง แล้วจดสั้นๆ ว่าได้เรียนอะไร
+            </Empty>
+          )
+        ) : selectedId === null ? (
           <Empty icon="journal" title="เลือกรายการ หรือกดบันทึกใหม่">
             เขียนเหตุผลก่อนเข้า แล้วกลับมาเติมผลหลังปิด — สถิติ "ทำตามแผน" กับ "แยกตามท่า" จะบอกว่าแพ้เพราะท่า หรือเพราะใจ
           </Empty>
@@ -710,26 +791,7 @@ export default function JournalView() {
         )}
       </main>
 
-      {previewTrade && previewTrade.tf && previewTrade.entryTime && previewTrade.entryPrice != null && previewTrade.sl != null && previewTrade.tp != null && (
-        <TradePreview
-          symbol={previewTrade.symbol}
-          tf={previewTrade.tf}
-          digits={symbols.find((s) => s.symbol === previewTrade.symbol)?.digits ?? digits}
-          trade={{
-            direction: previewTrade.direction ?? 'long',
-            entryTime: previewTrade.entryTime,
-            exitTime: previewTrade.exitTime ?? null,
-            entry: previewTrade.entryPrice,
-            sl: previewTrade.sl,
-            tp: previewTrade.tp,
-            exit: previewTrade.exitPrice ?? null,
-            r: previewTrade.r,
-            title: `${previewTrade.symbol} ${previewTrade.tf}`,
-            subtitle: previewTrade.setup || undefined,
-          }}
-          onClose={() => setPreviewTrade(null)}
-        />
-      )}
+      {preview}
       {bigImage && (
         <div className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-6" onClick={() => setBigImage(null)}>
           <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded border border-line" />
