@@ -40,6 +40,7 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/learn.ts       หน้าเรียนรู้: สุ่มจุดในอดีตส่งให้ core ออกโจทย์ + เก็บคำตอบ (ตาราง learn_answers)
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
+                     chart.ts = กราฟในการ์ดแผน (แท่ง ที่มาของราคา สถานะ) อ่านอย่างเดียว
   src/journal.ts     Journal (ตาราง journal + รูปใน data/journal/)
   src/alerts/        แจ้งเตือน: store (กฎ/เหตุการณ์), engine (ตรวจทุก 30 วิ เมื่อแท่งปิด), line (Messaging API)
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
@@ -67,6 +68,7 @@ apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/chartTime.ts   toChartTime (เลื่อนเป็นเวลาไทยเพื่อแสดงผล) + snapTime
   src/overlays.ts    แปลงผลจาก core (โซน, BOS, Bo, FVG, OB, sweep) → กล่อง/เส้น/marker ที่จะวาด
   src/components/OverlayPrimitive.ts  วาดกล่อง/เส้น/ป้ายด้วย series primitive ของ Lightweight Charts
+  src/components/PlanChart.tsx     กราฟในการ์ดแผนสัปดาห์: สามเส้น ที่มาของราคา สถานะ
   src/components/ZonePanel.tsx     แผงตั้งค่าแนวรับต้าน
   src/components/LayerBar.tsx      ปุ่มเปิดปิดชั้นโครงสร้างราคา
   src/components/RiskPanel.tsx     แผงเครื่องคิด lot (Entry/SL/TP วางด้วยคลิก/ลากบนกราฟ)

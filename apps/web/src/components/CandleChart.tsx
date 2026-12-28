@@ -7,6 +7,7 @@ import {
   createChart,
   createSeriesMarkers,
   LineStyle,
+  type AutoscaleInfo,
   type IPriceLine,
   type ISeriesMarkersPluginApi,
   type IChartApi,
@@ -49,6 +50,12 @@ interface Props {
   focus?: { from: number; to: number };
   /** true = คงช่วงตามลำดับแท่ง (logical) แทนช่วงเวลา — ใช้ตอนแท่งเพิ่มทางขวาอย่างเดียว (replay) ให้แท่งใหม่โผล่ในที่ว่าง */
   appendOnly?: boolean;
+  /** ให้แกนราคาครอบราคาเหล่านี้ด้วยเสมอ (ปกติดูจากแท่งที่เห็นอย่างเดียว) */
+  fitPrices?: number[];
+  /** false = ล้อเมาส์เลื่อนหน้าเว็บแทนการซูมกราฟ (กราฟเล็กในหน้าที่เลื่อนยาว) */
+  wheel?: boolean;
+  /** false = ไม่แสดงเส้นและป้ายราคาปิดล่าสุดบนแกน (กันสับสนกับเส้นที่วาดเอง) */
+  lastPrice?: boolean;
   /** รับ handle ไว้สั่งถ่ายรูปกราฟ (journal) */
   apiRef?: { current: CandleChartHandle | null };
 }
@@ -109,6 +116,9 @@ export function CandleChart({
   priceLines = [],
   focus,
   appendOnly = false,
+  fitPrices,
+  wheel = true,
+  lastPrice = true,
   apiRef,
   onChartClick,
   onLineDrag,
@@ -143,6 +153,7 @@ export function CandleChart({
 
     const chart = createChart(el, {
       autoSize: true,
+      ...(wheel ? {} : { handleScroll: { mouseWheel: false }, handleScale: { mouseWheel: false } }),
       ...chartColors(palRef.current),
       layout: { ...chartColors(palRef.current).layout, fontFamily: FONT, fontSize: 11 },
       timeScale: { borderColor: palRef.current.border, timeVisible: true, secondsVisible: false, rightOffset: 6 },
@@ -159,7 +170,10 @@ export function CandleChart({
       },
     });
 
-    candleSeriesRef.current = chart.addSeries(CandlestickSeries, candleColors(palRef.current));
+    candleSeriesRef.current = chart.addSeries(CandlestickSeries, {
+      ...candleColors(palRef.current),
+      ...(lastPrice ? {} : { priceLineVisible: false, lastValueVisible: false }),
+    });
     chartRef.current = chart;
     if (apiRef) apiRef.current = { screenshot: () => chart.takeScreenshot().toDataURL('image/png') };
 
@@ -338,6 +352,19 @@ export function CandleChart({
     overlayRef.current?.setItems(overlays);
     markersRef.current?.setMarkers(markers);
   }, [overlays, markers]);
+
+  // แกนราคาครอบเส้นที่ขอไว้ — ไม่ส่ง fitPrices มา = ไม่แตะการปรับแกนเดิม
+  useEffect(() => {
+    if (!fitPrices) return;
+    candleSeriesRef.current?.applyOptions({
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const info = original();
+        if (!info?.priceRange || fitPrices.length === 0) return info;
+        const { minValue, maxValue } = info.priceRange;
+        return { ...info, priceRange: { minValue: Math.min(minValue, ...fitPrices), maxValue: Math.max(maxValue, ...fitPrices) } };
+      },
+    });
+  }, [fitPrices]);
 
   // เส้นราคา Entry / SL / TP (สร้างใหม่ทุกครั้งที่ค่าเปลี่ยน — มีไม่กี่เส้น)
   useEffect(() => {

@@ -478,6 +478,9 @@ export function createApp(deps: AppDeps) {
 
   app.get('/api/weekly', withWeekly((w, _req, res) => res.json(w.overview())));
   app.get('/api/weekly/:week', withWeekly((w, req, res) => res.json(w.get(String(req.params.week)))));
+  app.get('/api/weekly/:week/chart/:symbol', withWeekly((w, req, res) =>
+    res.json(w.chart(String(req.params.week), String(req.params.symbol).toUpperCase())),
+  ));
   /** ใช้เวลาหลายนาที — ตอบทันทีแล้วให้หน้าเว็บถามความคืบหน้าจาก GET /api/weekly */
   app.post('/api/weekly/generate', withWeekly((w, _req, res) => {
     if (w.overview().step !== null) throw new WeeklyError('กำลังทำงานอยู่ รอให้เสร็จก่อน', 409);

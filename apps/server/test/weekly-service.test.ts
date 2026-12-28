@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -414,6 +414,27 @@ describe('API', () => {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/weekly`;
   };
   afterEach(() => new Promise<void>((r) => server.close(() => r())));
+
+  it('กราฟของแผน: อ่านอย่างเดียว ไม่ดึงราคา ไม่เรียก agy ไม่แตะไฟล์', async () => {
+    const w = make();
+    await w.tick();
+    await listen(w);
+    const saved = () => readdirSync(join(dir, W)).map((n) => [n, file(n)]);
+    const before = saved();
+    const [f, p] = [fetches.length, prompts.length];
+    const ok = await fetch(`${base}/${W}/chart/xauusd`);
+    expect(ok.status).toBe(200);
+    const c = (await ok.json()) as { symbol: string; known: number; scenarios: { sources: Record<string, string> }[] };
+    expect(c).toMatchObject({ symbol: 'XAUUSD', known: 60 });
+    expect(c.scenarios[0]!.sources).toMatchObject({ target: 'จุดสูงสุดใน 52 สัปดาห์', invalidation: 'จุดต่ำสุดใน 52 สัปดาห์' });
+    expect([fetches.length, prompts.length]).toEqual([f, p]);
+    expect(saved()).toEqual(before);
+    writeFileSync(join(dir, W, 'data.json'), '{เสีย');
+    expect(await (await fetch(`${base}/${W}/chart/XAUUSD`)).json()).toMatchObject({ known: 60, layers: null });
+    expect((await fetch(`${base}/${W}/chart/EURUSD`)).status).toBe(404);
+    expect((await fetch(`${base}/2027-W10/chart/XAUUSD`)).status).toBe(404);
+    expect((await fetch(`${base}/abc/chart/XAUUSD`)).status).toBe(404);
+  });
 
   it('สร้าง ดู ตั้งค่า และปฏิเสธเลขสัปดาห์แปลก', async () => {
     await listen(make());

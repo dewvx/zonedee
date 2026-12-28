@@ -36,7 +36,9 @@ export type OverlayItem =
       kind: 'line';
       price: number;
       lineWidth?: number;
-    });
+    })
+  /** เส้นตั้งเต็มความสูง หลังแท่ง start ครึ่งช่อง (ไม่ใช้ end) */
+  | (Common & { kind: 'vline'; lineWidth?: number });
 
 /**
  * วาดกล่อง / เส้นแนวนอน / ป้าย บนกราฟ ผ่าน series primitive ของ Lightweight Charts
@@ -128,7 +130,14 @@ export class OverlayPrimitive implements ISeriesPrimitive<Time> {
         ctx.lineWidth = Math.max(1, Math.round((item.lineWidth ?? 1) * hr));
         ctx.setLineDash(item.dashed ? [4 * hr, 4 * hr] : []);
 
-        if (item.kind === 'box') {
+        if (item.kind === 'vline') {
+          const x = Math.round(xs + (timeScale.options().barSpacing / 2) * hr) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, bitmapSize.height);
+          ctx.stroke();
+          if (item.label) label(item.label, x - 8 * hr, 12 * vr, item.labelColor ?? item.stroke, 'right');
+        } else if (item.kind === 'box') {
           const yt = series.priceToCoordinate(item.top);
           const yb = series.priceToCoordinate(item.bottom);
           if (yt === null || yb === null) continue;

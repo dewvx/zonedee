@@ -7,26 +7,15 @@ import {
   sendWeeklyDiscord,
   setWeeklyAuto,
   type WeeklyDetail,
-  type WeeklyOutcome,
   type WeeklyOverview,
-  type WeeklyScenario,
   type WeeklySymbolPlan,
 } from '../api';
 import { Icon } from '../components/Icon';
+import { PlanChart } from '../components/PlanChart';
 import { Empty, Note, PageHeader, Stat } from '../components/ui';
+import { OUTCOME, price } from '../components/weeklyLabels';
 import { fmtPct, formatThaiDate, formatThaiTime } from '../format';
 import { termLesson } from '../learn/terms';
-
-const OUTCOME: Record<WeeklyOutcome, { label: string; cls: string }> = {
-  hit: { label: 'ถึงเป้า', cls: 'bg-ok/12 text-ok' },
-  failed: { label: 'ผิดทาง', cls: 'bg-bad/12 text-bad' },
-  unfinished: { label: 'ยังไม่จบ', cls: 'bg-warn/12 text-warn' },
-  'not-triggered': { label: 'ไม่เกิดเงื่อนไข', cls: 'bg-hover text-muted' },
-  void: { label: 'ไม่นับ (วิ่งเลยเป้าไปแล้ว)', cls: 'bg-hover text-muted' },
-  incomplete: { label: 'ข้อมูลไม่ครบ', cls: 'bg-hover text-muted' },
-};
-
-const price = (v: number, digits: number) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** จันทร์–ศุกร์ของสัปดาห์ ISO เช่น 28 ธ.ค. – 1 ม.ค. */
 function weekRange(week: string): string {
@@ -208,7 +197,7 @@ export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
                   <p className="text-[13px] leading-relaxed text-fg-2">{plan.overview ?? 'ภาพรวมของ AI ตรวจไม่ผ่าน จึงไม่แสดง ดูแผนแต่ละตัวด้านล่างได้'}</p>
                 </section>
                 {plan.symbols.map((s) => (
-                  <SymbolCard key={s.symbol} plan={s} onOpenChart={onOpenChart} />
+                  <SymbolCard key={`${current}:${s.symbol}`} week={current!} plan={s} onOpenChart={onOpenChart} onOpenLesson={onOpenLesson} />
                 ))}
               </>
             ) : (
@@ -252,7 +241,7 @@ function Score({ info }: { info: WeeklyOverview }) {
   );
 }
 
-function SymbolCard({ plan: s, onOpenChart }: { plan: WeeklySymbolPlan; onOpenChart: (symbol: string, tf: Timeframe) => void }) {
+function SymbolCard({ week, plan: s, onOpenChart, onOpenLesson }: Props & { week: string; plan: WeeklySymbolPlan }) {
   return (
     <section className="card p-5">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -263,21 +252,18 @@ function SymbolCard({ plan: s, onOpenChart }: { plan: WeeklySymbolPlan; onOpenCh
         {s.added && <span className="badge bg-hover text-muted">เพิ่มทีหลัง {formatThaiTime(s.createdAt, false)}</span>}
         <button className="btn btn-sm ml-auto" onClick={() => onOpenChart(s.symbol, 'D1')}>
           <Icon name="chart" size={14} />
-          เปิดกราฟ
+          เปิดหน้ากราฟเต็ม
         </button>
       </div>
       <dl className="space-y-3 text-[13px] leading-relaxed">
         <Row title="กราฟบอกอะไร">{s.reading}</Row>
-        <Row title="ดูจากอะไร">{s.why}</Row>
         <div>
           <dt className="mb-1.5 text-xs font-medium text-muted">ถ้าเกิดแบบนี้</dt>
-          <dd className="grid gap-2 sm:grid-cols-2">
-            {s.scenarios.map((x, k) => (
-              <Scenario key={k} s={x} digits={s.digits} />
-            ))}
-            {s.scenarios.length === 0 && <span className="text-muted">ภาพยังไม่ชัด สัปดาห์นี้ไม่มีเงื่อนไขให้ติดตาม</span>}
+          <dd>
+            <PlanChart week={week} plan={s} onOpenLesson={onOpenLesson} />
           </dd>
         </div>
+        <Row title="ดูจากอะไร">{s.why}</Row>
         <Row title="ต้องระวัง">{s.risk}</Row>
       </dl>
     </section>
@@ -289,29 +275,6 @@ function Row({ title, children }: { title: string; children: string }) {
     <div>
       <dt className="text-xs font-medium text-muted">{title}</dt>
       <dd className="text-fg-2">{children}</dd>
-    </div>
-  );
-}
-
-function Scenario({ s, digits }: { s: WeeklyScenario; digits: number }) {
-  const up = s.direction === 'up';
-  const items = [
-    ['เริ่มนับเมื่อปิดผ่าน', s.trigger],
-    ['เป้า', s.target],
-    ['ผิดเมื่อปิดผ่าน', s.invalidation],
-  ] as const;
-  return (
-    <div className="rounded-lg border border-line p-3">
-      <div className={`mb-1 text-xs font-semibold ${up ? 'text-bull' : 'text-bear'}`}>{up ? '▲ ฝั่งขึ้น' : '▼ ฝั่งลง'}</div>
-      <p className="mb-2 text-fg-2">{s.text}</p>
-      <dl className="space-y-0.5 text-xs">
-        {items.map(([label, v]) => (
-          <div key={label} className="flex justify-between gap-2">
-            <dt className="text-muted">{label}</dt>
-            <dd className="tabular-nums text-fg">{price(v, digits)}</dd>
-          </div>
-        ))}
-      </dl>
     </div>
   );
 }
