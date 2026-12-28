@@ -206,6 +206,7 @@ export function createLearnService(deps: LearnDeps) {
 
   return {
     question,
+    history,
     states: (): LessonState[] => allLessonStates(history()),
     daily: (): LessonId[] => pickDaily(allLessonStates(history()), now(), createRng(Math.floor(Math.random() * 2 ** 32))),
     record(input: { lesson?: unknown; correct?: unknown; detail?: unknown }): void {

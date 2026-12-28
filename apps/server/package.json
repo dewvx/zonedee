@@ -9,7 +9,8 @@
     "fetch": "tsx --no-warnings=ExperimentalWarning src/fetch-cli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "backtest": "tsx --no-warnings=ExperimentalWarning src/backtest-cli.ts"
+    "backtest": "tsx --no-warnings=ExperimentalWarning src/backtest-cli.ts",
+    "restore": "tsx --no-warnings=ExperimentalWarning src/restore-cli.ts"
   },
   "dependencies": {
     "@zonedee/core": "*",

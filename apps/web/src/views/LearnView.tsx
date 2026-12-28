@@ -8,12 +8,14 @@ import {
   fetchWeeklyDetail,
   type LearnQuestionResponse,
   type LessonState,
+  type TodayResponse,
   type WeeklySymbolPlan,
 } from '../api';
 import { Icon } from '../components/Icon';
 import { Note } from '../components/ui';
 import { Exercise } from '../learn/Exercise';
 import { Facts, LessonChart } from '../learn/LessonChart';
+import { TodayPanel } from '../learn/TodayPanel';
 import { StreakLab } from '../learn/StreakLab';
 import { LESSONS, PARTS, type LessonExample } from '../learn/lessons';
 
@@ -21,7 +23,7 @@ export interface LearnNav {
   lesson: LessonId;
   id: number;
 }
-type Mode = { kind: 'read'; step: number } | { kind: 'practice' } | { kind: 'daily'; queue: LessonId[]; at: number; correct: number; counted: number };
+type Mode = { kind: 'today' } | { kind: 'read'; step: number } | { kind: 'practice' } | { kind: 'daily'; queue: LessonId[]; at: number; correct: number; counted: number };
 
 const STATE = {
   new: { label: '', cls: '' },
@@ -30,18 +32,33 @@ const STATE = {
   review: { label: 'ควรทบทวน', cls: 'bg-warn/12 text-warn' },
 } as const;
 
-export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: LearnNav | null; onOpenReplay: () => void; onOpenWeekly: () => void }) {
-  const [states, setStates] = useState<LessonState[]>([]);
+interface Props {
+  nav: LearnNav | null;
+  /** null = ยังโหลดไม่เสร็จ หรือ server ไม่ตอบ */
+  today: TodayResponse | null;
+  /** ผลเรียนเปลี่ยน → ขอสถานะวันนี้ใหม่ */
+  onProgress: () => void;
+  onOpenReplay: () => void;
+  onOpenWeekly: () => void;
+}
+
+export default function LearnView({ nav, today, onProgress, onOpenReplay, onOpenWeekly }: Props) {
+  const [states, setLocalStates] = useState<LessonState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState<LessonId>(nav?.lesson ?? 'candle');
-  const [mode, setMode] = useState<Mode>({ kind: 'read', step: 0 });
+  const [mode, setMode] = useState<Mode>(nav ? { kind: 'read', step: 0 } : { kind: 'today' });
   const [round, setRound] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
+  /** หลังตอบ: สถานะบทและของวันนี้เปลี่ยนพร้อมกัน */
+  const setStates = (s: LessonState[]) => {
+    setLocalStates(s);
+    onProgress();
+  };
 
   useEffect(() => {
     fetchLearnStates()
       .then((s) => {
-        setStates(s);
+        setLocalStates(s);
         // เปิดมาเจอบทแรกที่ยังไม่พร้อม
         if (!nav) setCurrent(s.find((x) => x.state !== 'ready')?.lesson ?? 'candle');
       })
@@ -70,6 +87,7 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
   const stateOf = (id: LessonId) => states.find((s) => s.lesson === id);
   const st = stateOf(current);
   const ready = states.filter((s) => s.state === 'ready').length;
+  const isOpen = (id: LessonId) => (mode.kind === 'read' || mode.kind === 'practice') && id === current;
   const dailyDone = mode.kind === 'daily' && mode.at >= mode.queue.length;
 
   return (
@@ -80,9 +98,21 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
             <h1 className="text-[15px] font-semibold leading-tight text-fg">เรียนรู้</h1>
             <p className="text-xs text-muted">พร้อมแล้ว {ready} จาก {LESSONS.length} บท</p>
           </div>
-          <button className="btn btn-primary w-full" onClick={startDaily}>
+          <button
+            className={`btn w-full ${mode.kind === 'today' ? 'btn-primary' : ''}`}
+            aria-current={mode.kind === 'today' ? 'page' : undefined}
+            onClick={() => {
+              setMode({ kind: 'today' });
+              mainRef.current?.scrollTo(0, 0);
+            }}
+          >
+            <Icon name="calendar" size={14} />
+            วันนี้
+            {today && mode.kind !== 'today' && today.today.questions > 0 && <span className="tabular-nums text-muted">· โจทย์ {today.today.questions} ข้อ</span>}
+          </button>
+          <button className="btn btn-sm w-full" onClick={startDaily}>
             <Icon name="sparkles" size={14} />
-            ฝึกวันนี้ {LEARN.dailyCount} ข้อ
+            ทบทวน {LEARN.dailyCount} ข้อ
           </button>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -98,8 +128,8 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
                   <button
                     key={l.id}
                     onClick={() => open(l.id)}
-                    aria-current={mode.kind !== 'daily' && l.id === current}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition-colors hover:bg-hover ${mode.kind !== 'daily' && l.id === current ? 'bg-hover text-fg' : 'text-fg-2'}`}
+                    aria-current={isOpen(l.id)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition-colors hover:bg-hover ${isOpen(l.id) ? 'bg-hover text-fg' : 'text-fg-2'}`}
                   >
                     <span className="min-w-0 flex-1 truncate">
                       <span className="mr-1.5 tabular-nums text-faint">{LESSONS.indexOf(l) + 1}</span>
@@ -128,10 +158,22 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
               {error}
             </Note>
           )}
-          {mode.kind === 'daily' ? (
+          {mode.kind === 'today' ? (
+            today ? (
+              <TodayPanel
+                today={today}
+                onLesson={(id) => open(id, (stateOf(id)?.count ?? 0) > 0 ? { kind: 'practice' } : { kind: 'read', step: 0 })}
+                onReview={startDaily}
+                onPractice={onOpenReplay}
+                onWeekly={onOpenWeekly}
+              />
+            ) : (
+              <p className="text-[13px] text-muted">กำลังโหลด… ถ้ารอนาน เลือกบทเรียนทางซ้ายได้เลย</p>
+            )
+          ) : mode.kind === 'daily' ? (
             <>
               <header>
-                <h2 className="text-lg font-semibold text-fg">ฝึกวันนี้</h2>
+                <h2 className="text-lg font-semibold text-fg">ทบทวน</h2>
                 <p className="text-[13px] text-muted">{dailyDone ? 'ครบแล้ว' : `ข้อ ${mode.at + 1} จาก ${mode.queue.length} · ${lesson.title}`}</p>
               </header>
               {dailyDone ? (
@@ -144,8 +186,8 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
                     <button className="btn btn-primary" onClick={startDaily}>
                       อีก {LEARN.dailyCount} ข้อ
                     </button>
-                    <button className="btn" onClick={() => open(LESSONS.find((l) => stateOf(l.id)?.state !== 'ready')?.id ?? 'candle')}>
-                      กลับไปบทเรียน
+                    <button className="btn" onClick={() => setMode({ kind: 'today' })}>
+                      กลับไปหน้าวันนี้
                     </button>
                   </div>
                 </section>

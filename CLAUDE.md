@@ -14,6 +14,7 @@ npm install          # ติดตั้งครั้งแรก (Node >= 22
 npm run fetch        # ดึงราคาลง data/zonedee.sqlite (ต่อจากของเดิม) — ดูตัวเลือกใน apps/server/src/fetch-cli.ts
 npm run backtest -- --tf M5 --strategy sk-fibo   # backtest จากข้อมูลใน DB (--all เทียบทุกท่า, --list ดูท่า)
 npm run dev          # server (:3001) + web (:5173) พร้อมกัน
+npm run restore      # ดูชุดสำรองข้อมูลผู้ใช้ · กู้คืน: ปิดแอปก่อน แล้วใส่ -- 2026-12-28
 npm test             # เทสต์ทุก workspace (vitest)
 npm run typecheck    # เช็ก type ทุก workspace
 npm run build        # build web
@@ -28,6 +29,7 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
   src/strategies/    ท่าเทรด — 1 ไฟล์ต่อท่า + common.ts (params ร่วม, ltfConfirm) + index.ts (STRATEGIES)
   src/mtf.ts         htfView: แท่ง TF ใหญ่ + ใช้ได้ตั้งแต่แท่ง TF เล็กไหน (กันแอบดูอนาคต)
   src/learn/         ตัวออกโจทย์และตรวจคำตอบของหน้าเรียนรู้ (เฉลยจาก detector เดิม) + ความคืบหน้า + ตัวจำลองแพ้ติดกัน
+                     today.ts = งานวันนี้และทางเดิน 3 ขั้น (แนะนำอย่างเดียว ห้ามมีขั้น "พร้อมใช้เงินจริง")
   src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), keyLevels (แนวรับต้านแบบง่าย),
@@ -41,6 +43,8 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/learn.ts       หน้าเรียนรู้: สุ่มจุดในอดีตส่งให้ core ออกโจทย์ + เก็บคำตอบ (ตาราง learn_answers)
   src/practice.ts    ฝึกเทรดเป็นขั้น: สุ่มจุด (ห้ามส่งแท่งหลังจุดหยุดก่อนยืนยัน) คิดผล แล้วบันทึกลง journal ช่อง practice
                      ข้อหุ้นห้ามส่งชื่อหุ้นหรือวันที่จริงก่อนยืนยัน (จำไว้ในหน่วยความจำ)
+  src/today.ts       รวมผลเรียน ไม้ฝึก แผน และสถานะสำรอง → GET /api/today
+  src/backup.ts      สำรองข้อมูลผู้ใช้วันละครั้ง + กู้คืน (restore-cli.ts) — เพิ่มตารางที่เป็นของผู้ใช้ ต้องเพิ่มใน BACKUP.tables ด้วย
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
                      chart.ts = กราฟในการ์ดแผน (แท่ง ที่มาของราคา สถานะ) อ่านอย่างเดียว

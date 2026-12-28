@@ -29,6 +29,7 @@ import type { ContractInfo } from './contract';
 import { JournalError, type JournalInput, type JournalStore } from './journal';
 import { LearnError, type LearnService } from './learn';
 import { PracticeError, type PracticeService } from './practice';
+import type { TodayService } from './today';
 import { WeeklyError, type WeeklyService } from './weekly/service';
 import { DEFAULT_LINE_PER_DAY, type AlertEngine } from './alerts/engine';
 import type { LineNotifier } from './alerts/line';
@@ -76,6 +77,8 @@ export interface AppDeps {
   learn?: LearnService;
   /** ฝึกเทรดเป็นขั้น */
   practice?: PracticeService;
+  /** หน้า "วันนี้" */
+  today?: TodayService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -97,6 +100,7 @@ export function createApp(deps: AppDeps) {
     weekly,
     learn,
     practice,
+    today,
   } = deps;
   const app = express();
   // รูปกราฟใน journal ส่งมาเป็น data URL → เผื่อขนาดไว้
@@ -526,6 +530,19 @@ export function createApp(deps: AppDeps) {
     l.record(req.body ?? {});
     res.status(201).json(l.states());
   }));
+
+  /** ขั้นของทางเดิน งานวันนี้ แผนที่ควรอ่าน และสถานะการสำรอง */
+  app.get('/api/today', (_req, res) => {
+    if (!today) {
+      res.status(501).json({ error: 'server นี้ไม่ได้เปิดใช้หน้าวันนี้' });
+      return;
+    }
+    try {
+      res.json(today());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
 
   // ── ฝึกเทรดเป็นขั้น (Phase 18) ──────────────────────────────────────────
   const withPractice =

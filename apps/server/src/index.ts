@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createApp } from './app';
+import { backupPaths, createBackup } from './backup';
 import { createAlertEngine } from './alerts/engine';
 import { createLineNotifier, lineConfigFromEnv } from './alerts/line';
 import { AlertStore } from './alerts/store';
@@ -20,6 +21,7 @@ import { WatchlistStore } from './watchlist';
 import { usStock } from './symbols';
 import { createLearnService } from './learn';
 import { createPracticeService } from './practice';
+import { createTodayService } from './today';
 import { createAgy } from './weekly/agy';
 import { WEEKLY } from './weekly/config';
 import { createDiscord } from './weekly/discord';
@@ -69,6 +71,8 @@ const weekly = createWeeklyService({
   log: console.log,
 });
 const journal = new JournalStore(DEFAULT_DB_PATH);
+const learn = createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list });
+const backup = createBackup(backupPaths(), { log: console.log });
 const app = createApp({
   store,
   runFetch,
@@ -84,11 +88,13 @@ const app = createApp({
   fundamentals,
   news,
   weekly,
-  learn: createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list }),
+  learn,
   practice: createPracticeService({ store, journal, findSymbol: registry.find, listSymbols: registry.list }),
+  today: createTodayService({ learn, journal, weekly, backup }),
 });
 engine.start(30_000);
 weekly.start();
+backup.start();
 
 app.listen(PORT, () => {
   console.log(`[zonedee] server พร้อมที่ http://localhost:${PORT}`);

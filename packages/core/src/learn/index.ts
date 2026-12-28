@@ -64,3 +64,4 @@ export function checkAnswer(q: LearnQuestion, value: string | number): boolean |
   if (a.kind === 'price') return a.ranges.some((r) => value <= r.top && value >= r.bottom);
   return value >= a.min && value <= a.max;
 }
+export * from './today';
