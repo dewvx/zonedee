@@ -116,13 +116,13 @@ describe('user symbols + watchlist API', () => {
     fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
   it('เพิ่มหุ้นใหม่เข้า watchlist → เพิ่ม symbol + ดึงข้อมูล + มีตัวเลขพอร์ต', async () => {
-    const res = await send('POST', '/api/watchlist', { symbol: 'sofi', shares: 10, avgCost: 8 });
+    const res = await send('POST', '/api/watchlist', { symbol: 'sofi', shares: 10, avgCost: 10 });
     expect(res.status).toBe(201);
     const symbols = (await (await fetch(`${base}/api/symbols`)).json()) as Json[];
     expect(symbols.find((s) => s.symbol === 'SOFI')).toMatchObject({ user: true, market: 'us-stock' });
     const rows = (await (await fetch(`${base}/api/watchlist`)).json()) as Json[];
     expect(rows[0].metrics.close).toBeGreaterThan(0);
-    expect(rows[0].cost).toBe(80);
+    expect(rows[0].cost).toBe(100);
     expect(rows[0].value).toBeCloseTo(rows[0].metrics.close * 10);
     expect((await send('POST', '/api/watchlist', { symbol: 'SOFI' })).status).toBe(400); // ซ้ำ
   });

@@ -11,8 +11,9 @@ import { fetchMt5Info } from './fetchers/mt5';
 import { createFetchRunner } from './fetch-runner';
 import { JournalStore } from './journal';
 import { CandleStore, DEFAULT_DB_PATH } from './store';
-import { fetchYahoo, yahooEarnings, yahooFundamentals, yahooScreener } from './fetchers/yahoo';
+import { fetchYahoo, yahooEarnings, yahooUsdThb, yahooFundamentals, yahooScreener } from './fetchers/yahoo';
 import { EarningsCache } from './earnings';
+import { FxStore } from './fx';
 import { FundamentalsCache } from './fundamentals';
 import { NewsCache } from './news';
 import { createScanner } from './scanner';
@@ -37,6 +38,7 @@ const runFetch = createFetchRunner(store, FETCHERS);
 const userSymbols = new UserSymbolStore(DEFAULT_DB_PATH);
 const registry = createSymbolRegistry(userSymbols);
 const watchlist = new WatchlistStore(DEFAULT_DB_PATH);
+const fx = new FxStore(DEFAULT_DB_PATH, yahooUsdThb);
 const scan = createScanner({
   screener: yahooScreener,
   daily: (symbol, from, to) => fetchYahoo(symbol, 'D1', from, to),
@@ -83,6 +85,7 @@ const app = createApp({
   registry,
   userSymbols,
   watchlist,
+  fx,
   scan,
   earnings,
   fundamentals,

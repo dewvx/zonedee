@@ -6,6 +6,7 @@ import type {
   ScanOptions,
   StockScan,
   WatchMetrics,
+  CostIssue,
   BacktestResult,
   Candle,
   ContractSpec,
@@ -437,12 +438,20 @@ export const addUserSymbol = (symbol: string, description = '') =>
   postJson<{ symbol: string }>('/api/user-symbols', { symbol, description });
 export const removeUserSymbol = (symbol: string) => del(`/api/user-symbols/${symbol}`);
 
+export type Currency = 'THB' | 'USD';
 export interface WatchItem {
   id: number;
   symbol: string;
   shares: number | null;
+  /** ดอลลาร์ต่อหุ้น */
   avgCost: number | null;
+  costAt: number | null;
+  /** ต้นทุนที่แอปทักแล้วผู้ใช้ยืนยันว่าถูก */
+  costConfirmed: number | null;
+  /** ในหน่วย dcaCurrency */
   dcaMonthly: number | null;
+  /** null ทั้งที่มียอด = ยังไม่รู้หน่วย ต้องถามก่อนใช้ */
+  dcaCurrency: Currency | null;
   targetPct: number | null;
   note: string;
   addedAt: number;
@@ -456,18 +465,29 @@ export interface WatchRow extends WatchItem {
   summary: StockSummaryResult | null;
   /** วันประกาศงบครั้งถัดไป (UTC ms) */
   earnings: number | null;
+  /** ต้นทุนดูแปลก รอตรวจ (cost และ pnl เป็น null) */
+  costIssue: CostIssue | null;
   value: number | null;
   cost: number | null;
   pnl: number | null;
   pnlPct: number | null;
 }
-export type WatchInput = Partial<Omit<WatchItem, 'id' | 'addedAt'>>;
+export type WatchInput = Partial<Omit<WatchItem, 'id' | 'addedAt' | 'costAt'>>;
 
 export const fetchWatchlist = () => request<WatchRow[]>('/api/watchlist');
 export const addWatch = (input: WatchInput) => postJson<WatchItem>('/api/watchlist', input);
 export const updateWatch = (id: number, input: WatchInput) => putJson<WatchItem>(`/api/watchlist/${id}`, input);
 export const removeWatch = (id: number) => del(`/api/watchlist/${id}`);
-export const refreshWatchlist = () => postJson<{ updated: number; errors: string[] }>('/api/watchlist/refresh', {});
+/** auto = เปิดหน้ามาเอง: server ดึงเฉพาะเมื่อราคาเก่า */
+export const refreshWatchlist = (auto = false) => postJson<{ updated: number; errors: string[]; skipped?: boolean }>('/api/watchlist/refresh', { auto });
+
+/** 1 ดอลลาร์ = กี่บาท */
+export interface FxInfo {
+  usdThb: { rate: number; asOf: number; source: 'yahoo' | 'manual' } | null;
+  error: string | null;
+}
+export const fetchFx = () => request<FxInfo>('/api/fx');
+export const setFx = (rate: number) => putJson<FxInfo>('/api/fx', { rate });
 
 export interface FundamentalsResponse {
   symbol: string;

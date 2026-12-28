@@ -102,6 +102,14 @@ export async function yahooEarnings(symbols: readonly string[], now = Date.now()
   return out;
 }
 
+/** 1 ดอลลาร์ = กี่บาท */
+export async function yahooUsdThb(): Promise<{ rate: number; asOf: number }> {
+  client ??= new YahooFinance({ suppressNotices: ['yahooSurvey'] });
+  const q = (await client.quote('THB=X', { fields: ['regularMarketPrice', 'regularMarketTime'] })) as { regularMarketPrice?: number; regularMarketTime?: Date } | undefined;
+  if (typeof q?.regularMarketPrice !== 'number') throw new Error('Yahoo ไม่มีอัตรา USD/THB');
+  return { rate: q.regularMarketPrice, asOf: q.regularMarketTime instanceof Date ? q.regularMarketTime.getTime() : Date.now() };
+}
+
 export function pickEarnings(dates: readonly (Date | undefined)[], now: number): number | null {
   const ts = dates
     .map((d) => (d instanceof Date ? d.getTime() : NaN))
