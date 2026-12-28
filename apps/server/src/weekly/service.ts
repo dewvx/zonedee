@@ -6,7 +6,7 @@ import type { SymbolConfig } from '../symbols';
 import type { Agy } from './agy';
 import { DISCLAIMER, WEEKLY } from './config';
 import type { Discord } from './discord';
-import { buildFacts, guessHistory, scoreTf, scoringBars } from './facts';
+import { buildFacts, expectedForexTime, guessHistory, lastBar, scoreTf, scoringBars } from './facts';
 import { WeeklyFiles } from './files';
 import { PLAN_SCHEMA, TEXT_SCHEMA, makeBatches, overviewPrompt, planPrompt, reviewPrompt } from './prompt';
 import { discordPlan, discordReview, renderPlanMd, renderReviewMd } from './render';
@@ -33,6 +33,7 @@ export interface WeeklyDeps {
   now?: () => number;
   log?: (msg: string) => void;
   fetchTimeoutMs?: number;
+  refetchWaitMs?: number;
 }
 
 export interface WeeklyOverview {
@@ -85,6 +86,26 @@ export function createWeeklyService(deps: WeeklyDeps) {
     } finally {
       step = null;
     }
+  }
+
+  /** อัปเดตราคาทุกตัว คืนเหตุผลของตัวที่ราคายังไม่พร้อม */
+  async function updateAll(list: readonly SymbolConfig[]): Promise<Map<string, string>> {
+    const errors = new Map<string, string>();
+    const slow: SymbolConfig[] = [];
+    for (const cfg of list) {
+      const err = await update(cfg);
+      if (err) errors.set(cfg.symbol, `อัปเดตราคาไม่สำเร็จ: ${err}`);
+      else if (cfg.market === 'forex' && lastBar(deps.store, cfg) < expectedForexTime(now()) - WEEKLY.behindMs) slow.push(cfg);
+    }
+    if (slow.length > 0) {
+      step = 'รอ MT5 ส่งราคาล่าสุด';
+      await new Promise((r) => setTimeout(r, deps.refetchWaitMs ?? WEEKLY.refetchWaitMs));
+      for (const cfg of slow) await update(cfg);
+      const newest = Math.max(...deps.symbols().filter((c) => c.market === 'forex').map((c) => lastBar(deps.store, c)));
+      for (const cfg of slow)
+        if (lastBar(deps.store, cfg) < newest - WEEKLY.behindPeersMs) errors.set(cfg.symbol, 'MT5 ยังส่งราคามาไม่ครบ — เปิด MT5 ค้างไว้สักครู่แล้วลองใหม่');
+    }
+    return errors;
   }
 
   /** อัปเดตราคา คืนข้อผิดพลาดของ TF ที่ใช้ให้คะแนน (null = สำเร็จ) */
@@ -155,10 +176,9 @@ export function createWeeklyService(deps: WeeklyDeps) {
     const status = files.status(week);
 
     const facts: SymbolFacts[] = [];
+    const behind = await updateAll(todo);
     for (const cfg of todo) {
-      const err = await update(cfg);
-      if (err) log(`[weekly] ${cfg.symbol}: ${err}`);
-      const f = buildFacts(deps.store, cfg, now(), start, deps.earnings?.(cfg.symbol) ?? null);
+      const f = behind.get(cfg.symbol) ?? buildFacts(deps.store, cfg, now(), start, deps.earnings?.(cfg.symbol) ?? null);
       if (typeof f === 'string') status.skipped[cfg.symbol] = f;
       else facts.push(f);
     }
@@ -277,9 +297,11 @@ export function createWeeklyService(deps: WeeklyDeps) {
     const end = weekEnd(start);
     const results: ScoredScenario[] = [];
     let waiting = false;
-    for (const s of plan.symbols.filter((x) => x.scenarios.length > 0)) {
+    const scored = plan.symbols.filter((x) => x.scenarios.length > 0);
+    const behind = await updateAll(scored.flatMap((s) => deps.findSymbol(s.symbol) ?? []));
+    for (const s of scored) {
       const cfg = deps.findSymbol(s.symbol);
-      const err = cfg ? await update(cfg) : 'ไม่รู้จัก symbol';
+      const err = behind.get(s.symbol);
       const bars = cfg ? scoringBars(deps.store, cfg, s.createdAt, start) : [];
       const last = bars.at(-1);
       const complete = !err && last !== undefined && last.time >= end - WEEKLY.completeWithinMs - 3_600_000;

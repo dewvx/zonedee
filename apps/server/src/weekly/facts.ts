@@ -1,10 +1,12 @@
 import {
   DEFAULTS,
   atr,
+  bucketStart,
   detectStructure,
   isBucketClosed,
   isUsDst,
   keyLevels,
+  resample,
   watchMetrics,
   type Candle,
   type KeyLevel,
@@ -19,6 +21,33 @@ const DAY = 86_400_000;
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 const round = (v: number, d: number) => Number(v.toFixed(d));
 
+const H1 = 3_600_000;
+
+/** แท่งล่าสุดในฐานข้อมูลของ TF ที่ใช้ตัดสิน */
+export const lastBar = (store: CandleStore, cfg: SymbolConfig) => store.lastTime(cfg.symbol, scoreTf(cfg)) ?? 0;
+
+/** forex ปิดศุกร์ 21:00–22:00 ถึงอาทิตย์ 21:00–22:00 UTC → ตอนนี้ควรมีราคาถึงเวลาไหน */
+export function expectedForexTime(now: number): number {
+  const monday = bucketStart(now, 'W1');
+  const friday = monday + 4 * DAY + 21 * H1;
+  if (now >= friday && now < monday + 6 * DAY + 23 * H1) return friday;
+  return now;
+}
+
+/**
+ * แท่งวันของ forex ตามวันซื้อขาย (ตัดที่ 17:00 นิวยอร์ก เหมือน MT5) ลงเวลาเป็น 00:00 UTC ของวันนั้น
+ * แท่ง D1 แบบ UTC มีวันอาทิตย์ 2 ชั่วโมงเป็นแท่งแยก ทำให้ ATR / RSI / swing เพี้ยน
+ * วันที่ราคามาไม่ถึงช่วงท้าย (ขาดเกิน behindMs) ถือว่ายังไม่ปิด
+ */
+function forexDays(store: CandleStore, symbol: string, now: number, days: number): Candle[] {
+  const h1 = store.range(symbol, 'H1', now - days * 1.5 * DAY, now).filter((c) => c.time + H1 <= now);
+  const end = (h1.at(-1)?.time ?? 0) + H1;
+  return resample(h1, 'D1', 'ny-close')
+    .filter((c) => now >= c.time + DAY && end >= c.time + DAY - WEEKLY.behindMs)
+    .map((c) => ({ ...c, time: Math.floor((c.time + 3 * H1) / DAY) * DAY }))
+    .slice(-days);
+}
+
 /**
  * เตรียมข้อมูล 1 symbol จากแท่งที่ปิดแล้ว ณ เวลา now
  * คืนข้อความ = ใช้ไม่ได้เพราะอะไร (ไม่มีข้อมูล / ราคาเก่า)
@@ -30,9 +59,10 @@ export function buildFacts(
   start: number,
   earnings: number | null = null,
 ): SymbolFacts | string {
-  const closed = (tf: 'D1' | 'W1', n: number) =>
-    store.latest(cfg.symbol, tf, n).filter((c) => isBucketClosed(c.time, tf, now, tf === 'D1' ? cfg.d1Cutoff : 'utc'));
-  const d1 = closed('D1', 600);
+  const forex = cfg.market === 'forex';
+  const d1 = forex
+    ? forexDays(store, cfg.symbol, now, 600)
+    : store.latest(cfg.symbol, 'D1', 600).filter((c) => isBucketClosed(c.time, 'D1', now, cfg.d1Cutoff));
   const last = d1.at(-1);
   if (!last || d1.length < 60) return 'ยังมีราคาไม่พอ';
   if (now - (last.time + DAY) > WEEKLY.staleDays * DAY)
@@ -45,7 +75,9 @@ export function buildFacts(
   const lv = keyLevels(d1);
   const level = (l: KeyLevel) => ({ price: p(l.price), touches: l.touches, strength: l.strength });
   const ev = detectStructure(d1).at(-1);
-  const w1 = closed('W1', WEEKLY.w1Bars + 1);
+  // สัปดาห์ที่จบแล้ว = ผ่านเสาร์ 00:00 UTC
+  const weeks = forex ? resample(d1, 'W1') : store.latest(cfg.symbol, 'W1', WEEKLY.w1Bars + 1);
+  const w1 = weeks.filter((c) => now >= weekEnd(c.time));
   const prev = w1.at(-1);
   const row = (c: Candle): FactBar => [day(c.time), p(c.open), p(c.high), p(c.low), p(c.close)];
   return {

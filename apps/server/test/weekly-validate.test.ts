@@ -97,6 +97,32 @@ describe('ข้อมูลที่ให้ agy', () => {
     store.close();
   });
 
+  it('forex: รวมชั่วโมงวันอาทิตย์เข้ากับวันจันทร์แบบ MT5 และไม่เอาวันที่ราคามาไม่ครบ', () => {
+    const store = new CandleStore(':memory:');
+    const gold = findSymbol('XAUUSD')!;
+    const H = 3_600_000;
+    // ตลาดเปิดอาทิตย์ 22:00 – ศุกร์ 22:00 UTC
+    const open = (t: number) => {
+      const d = new Date(t).getUTCDay();
+      const h = new Date(t).getUTCHours();
+      return d === 0 ? h >= 22 : d === 6 ? false : d === 5 ? h < 22 : true;
+    };
+    const until = (end: number) =>
+      Array.from({ length: 200 * 24 }, (_, k) => end - (200 * 24 - k) * H)
+        .filter(open)
+        .map((time, i) => ({ time, open: 100, high: 101 + (i % 7), low: 99, close: 100, volume: 1 }));
+    store.upsert('XAUUSD', 'H1', until(mon + 6 * H));
+    const f = buildFacts(store, gold, mon + 6 * H, mon) as SymbolFacts;
+    expect(f.asOf).toBe('2026-12-25');
+    expect(f.d1.every((b) => ![0, 6].includes(new Date(b[0]).getUTCDay()))).toBe(true);
+    expect(f.w1.at(-1)![0]).toBe('2026-12-21');
+
+    store.deleteSymbol('XAUUSD');
+    store.upsert('XAUUSD', 'H1', until(Date.UTC(2026, 11, 24, 5)));
+    expect((buildFacts(store, gold, Date.UTC(2026, 11, 26, 2), mon) as SymbolFacts).asOf).toBe('2026-12-23');
+    store.close();
+  });
+
   it('แท่งให้คะแนน: หุ้นนับวันจันทร์ถ้าสร้างก่อนตลาดเปิด · ไม่เกินศุกร์', () => {
     const store = new CandleStore(':memory:');
     const nvda = findSymbol('NVDA')!;

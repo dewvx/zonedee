@@ -24,6 +24,8 @@ let clock: number;
 let symbols: string[];
 let fetchFail: Set<string>;
 let fetches: string[];
+/** ทำงานทุกครั้งที่ดึงราคา (n = ครั้งที่เท่าไรของ symbol นั้น) */
+let onFetch: (symbol: string, n: number) => void;
 let prompts: string[];
 let sent: string[][];
 let discordError: string | null;
@@ -40,7 +42,8 @@ function seed(symbol: string, last = MON - 3 * DAY) {
   };
   store.upsert(symbol, 'D1', Array.from({ length: 300 }, (_, i) => bar(last - (299 - i) * DAY, i)));
   store.upsert(symbol, 'W1', Array.from({ length: 30 }, (_, i) => bar(MON - (30 - i) * 7 * DAY, i)));
-  store.upsert(symbol, 'H1', Array.from({ length: 24 * 120 }, (_, i) => bar(MON - 3 * DAY - (24 * 120 - i) * H, i)));
+  // H1 ราคาเดียวกับ D1 ของวันนั้น ถึงตลาดปิด 22:00 UTC
+  store.upsert(symbol, 'H1', Array.from({ length: 300 * 24 - 2 }, (_, k) => ({ ...bar(0, Math.floor(k / 24)), time: last - 299 * DAY + k * H })));
 }
 
 const agy: Agy = {
@@ -69,6 +72,7 @@ const make = () =>
     store,
     runFetch: async (cfg) => {
       fetches.push(cfg.symbol);
+      onFetch(cfg.symbol, fetches.filter((s) => s === cfg.symbol).length);
       const errors = fetchFail.has(cfg.symbol) ? ['M1: เชื่อมต่อ MT5 ไม่ได้'] : [];
       return { symbol: cfg.symbol, source: 'x', total: 0, errors, durationMs: 0 };
     },
@@ -86,6 +90,7 @@ const make = () =>
     },
     dir,
     now: () => clock,
+    refetchWaitMs: 0,
   });
 
 const file = (name: string, week = W) => readFileSync(join(dir, week, name), 'utf8');
@@ -103,6 +108,7 @@ beforeEach(() => {
   symbols = ['XAUUSD', 'NVDA'];
   fetchFail = new Set();
   fetches = [];
+  onFetch = () => undefined;
   prompts = [];
   sent = [];
   discordError = null;
@@ -230,6 +236,44 @@ describe('เติมทีหลัง', () => {
     expect(sent[1]!.join()).not.toContain('NVDA');
   });
 
+  it('MT5 เพิ่งตื่น: ครั้งแรกไม่ส่งราคาใหม่แต่บอกว่าสำเร็จ → ขอซ้ำแล้วได้ครบ', async () => {
+    store.deleteSymbol('XAUUSD');
+    seed('XAUUSD', MON - 4 * DAY);
+    onFetch = (s, n) => s === 'XAUUSD' && n === 2 && seed('XAUUSD');
+    const w = make();
+    await w.tick();
+    expect(w.get(W).plan!.symbols.map((s) => [s.symbol, s.asOf])).toEqual([['XAUUSD', '2026-12-25'], ['NVDA', '2026-12-25']]);
+  });
+
+  it('ขอซ้ำแล้วทองยังช้ากว่าคู่อื่น → พักไว้ ไม่เอาราคาครึ่งวันมาเป็นราคาปิด', async () => {
+    symbols = ['XAUUSD', 'EURUSD'];
+    store.deleteSymbol('XAUUSD');
+    seed('XAUUSD', MON - 4 * DAY);
+    const w = make();
+    await w.tick();
+    expect(w.get(W).plan!.symbols.map((s) => s.symbol)).toEqual(['EURUSD']);
+    expect(w.get(W).status.skipped.XAUUSD).toContain('ยังส่งราคามาไม่ครบ');
+  });
+
+  it('วันหยุด: ทุกคู่หยุดพร้อมกัน ไม่ถือว่าราคาช้า', async () => {
+    symbols = ['XAUUSD', 'EURUSD'];
+    for (const s of symbols) {
+      store.deleteSymbol(s);
+      seed(s, MON - 4 * DAY);
+    }
+    const w = make();
+    await w.tick();
+    expect(w.get(W).plan!.symbols).toHaveLength(2);
+  });
+
+  it('ดึงราคาไม่สำเร็จ → พักไว้ ไม่ใช้ราคาเดิมเงียบๆ', async () => {
+    fetchFail.add('XAUUSD');
+    const w = make();
+    await w.tick();
+    expect(w.get(W).plan!.symbols.map((s) => s.symbol)).toEqual(['NVDA']);
+    expect(w.get(W).status.skipped.XAUUSD).toContain('MT5 ไม่ได้');
+  });
+
   it('หลังพุธ 23:59 เวลาไทย เติมไม่ได้แล้ว', async () => {
     stale();
     const w = make();
@@ -291,6 +335,16 @@ describe('ผลตรวจ', () => {
     symbols = ['XAUUSD'];
     const w = await planned();
     store.upsert('XAUUSD', 'H1', Array.from({ length: 24 }, (_, i) => ({ time: MON + i * H, open: 104, high: 200, low: 103, close: 104, volume: 1 })));
+    clock = END + 2 * H;
+    await w.tick();
+    expect(w.get(W).review).toBeNull();
+  });
+
+  it('ทองขาดวันศุกร์แต่คู่อื่นมาครบ → ยังไม่ตัดสิน', async () => {
+    symbols = ['XAUUSD', 'EURUSD'];
+    const w = await planned();
+    liveWeek('EURUSD');
+    store.upsert('XAUUSD', 'H1', Array.from({ length: 3 * 24 + 5 }, (_, i) => ({ time: MON + i * H, open: 104, high: 104.1, low: 103.9, close: 104, volume: 1 })));
     clock = END + 2 * H;
     await w.tick();
     expect(w.get(W).review).toBeNull();
