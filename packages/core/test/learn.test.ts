@@ -30,7 +30,7 @@ const LESSONS = LESSON_IDS.filter((l): l is Exclude<LessonId, 'streak'> => l !==
 function input(lesson: LessonId, seed: number, n = 700): QuestionInput {
   const all = walk(n + 60, seed);
   const candles = all.slice(0, n);
-  const week = lesson === 'plan' ? { candles: all.slice(n - 40), from: 40 } : undefined;
+  const week = lesson === 'plan' ? { candles: all.slice(n - 40), from: 40, tf: 'H1' as const } : undefined;
   return { symbol: 'XAUUSD', tf: 'H1', digits: 2, candles, spec, spreadPoints: 35, week };
 }
 function find(lesson: LessonId, variant: string, from = 1): { q: LearnQuestion; inp: QuestionInput; seed: number } {
@@ -71,6 +71,15 @@ describe('ออกโจทย์', () => {
     }
   });
 
+  it('ราคาละเอียดไม่พอ (หุ้นเก่าปรับแตกพาร์) → ข้าม ไม่ออกโจทย์ที่ตัวเลขปัดจนเท่ากัน', () => {
+    for (const lesson of ['candle', 'trend', 'zones', 'structure', 'fvg', 'stock', 'r'] as const)
+      for (const v of VARIANTS[lesson]) {
+        const { inp, seed } = find(lesson, v);
+        const tiny = inp.candles.map((c) => ({ ...c, open: c.open / 5000, high: c.high / 5000, low: c.low / 5000, close: c.close / 5000 }));
+        expect(makeQuestion(lesson, v, { ...inp, candles: tiny }, createRng(seed)), `${lesson}/${v}`).toBeNull();
+      }
+  });
+
   it('ไม่ถามว่าราคาจะไปทางไหนต่อ', () => {
     for (const lesson of LESSONS) for (const v of VARIANTS[lesson]) expect(find(lesson, v).q.prompt).not.toMatch(/จะขึ้น|จะลง|ทายว่า/);
   });
@@ -94,14 +103,15 @@ const upto = (f: ReturnType<typeof find>) => {
 
 describe('เฉลยตรงกับตัวหาของแอป', () => {
   it('BOS / CHoCH', () => {
-    for (const v of ['BOS', 'CHoCH'])
+    for (const v of VARIANTS.structure)
       for (const f of many('structure', v)) {
         const ev = detectStructure(upto(f));
         const last = ev.at(-1)!;
-        expect(last.type).toBe(v);
+        expect(`${last.type}-${last.direction === 'bull' ? 'up' : 'down'}`).toBe(v);
+        expect(f.q.answer).toMatchObject({ correct: last.type });
         expect(last.breakTime).toBe(f.q.chart!.candles.at(-1)!.time);
         // BOS = ทางเดียวกับครั้งก่อน · CHoCH = คนละทาง
-        expect(last.direction === ev.at(-2)!.direction).toBe(v === 'BOS');
+        expect(last.direction === ev.at(-2)!.direction).toBe(last.type === 'BOS');
       }
   });
   it('Sweep / ทะลุ', () => {

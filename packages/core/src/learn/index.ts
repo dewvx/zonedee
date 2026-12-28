@@ -1,3 +1,4 @@
+import { atr } from '../indicators/atr';
 import { costQuestion, proofQuestion, rQuestion, sizeQuestion } from './calc-questions';
 import {
   candleQuestion,
@@ -10,6 +11,7 @@ import {
   trendQuestion,
   zonesQuestion,
 } from './chart-questions';
+import { LEARN } from './config';
 import type { LearnQuestion, LessonId, QuestionInput } from './types';
 
 export { LEARN } from './config';
@@ -23,6 +25,14 @@ export * from './progress';
  * เฉลยมาจากตัวหาชุดเดียวกับที่แอปใช้ ด้วยค่าตั้งต้น
  */
 export function makeQuestion(lesson: LessonId, variant: string, q: QuestionInput, rng: () => number): LearnQuestion | null {
+  const made = build(lesson, variant, q, rng);
+  if (!made) return null;
+  // ราคาละเอียดไม่พอ = ตัวเลขในเฉลยจะปัดจนเท่ากัน อ่านไม่รู้เรื่อง
+  const range = atr(made.chart?.candles ?? q.candles, LEARN.atrPeriod).at(-1) ?? 0;
+  return range * 10 ** q.digits >= LEARN.minAtrPoints ? made : null;
+}
+
+function build(lesson: LessonId, variant: string, q: QuestionInput, rng: () => number): LearnQuestion | null {
   switch (lesson) {
     case 'candle': return candleQuestion(variant, q, rng);
     case 'timeframe': return timeframeQuestion(variant, q, rng);

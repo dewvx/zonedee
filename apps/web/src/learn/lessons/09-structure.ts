@@ -17,12 +17,12 @@ export const lesson: Lesson = {
     {
       title: 'BOS ไปต่อทางเดิม',
       text: 'ครั้งก่อนทะลุขึ้น ครั้งนี้ก็ทะลุขึ้นอีก เรียกว่า Break of Structure (BOS)',
-      example: { lesson: 'structure', variant: 'BOS', seed: 16 },
+      example: { lesson: 'structure', variant: 'BOS-up', seed: 16 },
     },
     {
       title: 'CHoCH เปลี่ยนทาง',
       text: 'ครั้งก่อนทะลุขึ้น แต่ครั้งนี้ทะลุลง เรียกว่า Change of Character (CHoCH) เป็นสัญญาณแรกว่าทิศอาจเปลี่ยน แต่หลอกได้บ่อย',
-      example: { lesson: 'structure', variant: 'CHoCH', seed: 17 },
+      example: { lesson: 'structure', variant: 'CHoCH-down', seed: 17 },
     },
     {
       title: 'ต่างจากเทรนด์ในบท 3 ตรงไหน',

@@ -78,11 +78,12 @@ export function rQuestion(variant: string, q: QuestionInput, rng: Rng): LearnQue
   const sl = round(entry - s * dist);
   const tp = round(entry + s * rr * dist);
   const exit = round(entry + s * r * dist);
+  if (sl <= 0 || tp <= 0) return null;
   const real = (s * (exit - entry)) / Math.abs(entry - sl);
   const p = (v: number) => fmtPrice(v, q.digits);
   return {
     ...base('r', variant, q),
-    prompt: `ไม้${long ? 'ซื้อ (Buy)' : 'ขาย (Sell)'}นี้จบที่กี่ R (ใส่ลบถ้าขาดทุน)`,
+    prompt: `ไม้${long ? 'ซื้อ (Buy)' : 'ขาย (Sell)'} นี้จบที่กี่ R (ใส่ลบถ้าขาดทุน)`,
     facts: [
       { label: 'ราคาเข้า', value: p(entry) },
       { label: 'SL', value: p(sl) },
@@ -90,7 +91,7 @@ export function rQuestion(variant: string, q: QuestionInput, rng: Rng): LearnQue
       { label: 'ปิดไม้ที่', value: p(exit) },
     ],
     answer: { kind: 'number', unit: 'R', min: real - LEARN.rTolerance, max: real + LEARN.rTolerance, shown: Number(real.toFixed(2)) },
-    explain: `1R = ${p(Math.abs(entry - sl))} (ระยะเข้าถึง SL) ไม้นี้${real < 0 ? 'เสีย' : 'ได้'} ${p(Math.abs(exit - entry))} จึงเท่ากับ ${real > 0 ? '+' : ''}${real.toFixed(2)}R ยังไม่หัก spread`,
+    explain: `1R = ${p(Math.abs(entry - sl))} (ระยะเข้าถึง SL) ไม้นี้${real < 0 ? 'เสีย' : 'ได้'} ${p(Math.abs(exit - entry))} จึงจบที่ ${real > 0 ? '+' : ''}${real.toFixed(2)}R ยังไม่หัก spread`,
   };
 }
 

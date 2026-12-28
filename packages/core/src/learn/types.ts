@@ -19,7 +19,7 @@ export const VARIANTS: Record<Exclude<LessonId, 'streak'>, readonly string[]> = 
   cost: ['money', 'r'],
   r: ['sl', 'partial-loss', 'partial-win', 'tp'],
   size: ['normal', 'normal', 'normal', 'too-small'],
-  structure: ['BOS', 'CHoCH'],
+  structure: ['BOS-up', 'BOS-down', 'CHoCH-up', 'CHoCH-down'],
   sweep: ['sweep', 'break'],
   fvg: ['yes', 'no'],
   plan: ['hit', 'failed', 'not-triggered', 'unfinished'],
@@ -72,5 +72,5 @@ export interface QuestionInput {
   spec?: ContractSpec;
   spreadPoints?: number;
   /** บท 12: แท่ง TF ที่ใช้ให้คะแนน — แท่งก่อน from คือราคาที่เกิดแล้ว ตั้งแต่ from คือสัปดาห์ที่ดูผล */
-  week?: { candles: readonly Candle[]; from: number };
+  week?: { candles: readonly Candle[]; from: number; tf: Timeframe };
 }

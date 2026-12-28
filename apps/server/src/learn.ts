@@ -44,6 +44,8 @@ const PICK = {
   /** อ่าน H1/H4 ทีละก้อน แล้วสุ่มจุดในก้อน — ไม่ต้องโหลดทั้งประวัติ */
   chunk: 3000,
   cacheMs: 60 * 60_000,
+  /** โอกาสที่จะลองทอง/forex ก่อนหุ้น */
+  forexFirst: 0.65,
   /** แท่งก่อนสัปดาห์ที่ดูผล (บท 12) */
   weekContext: 40,
 };
@@ -119,11 +121,11 @@ export function createLearnService(deps: LearnDeps) {
     if (weekEnd(start) > now()) return undefined;
     if (cfg.market === 'us-stock') {
       const future = all.filter((c) => c.time >= start && c.time < weekEnd(start));
-      return future.length < 4 ? undefined : { candles: [...d1.slice(-PICK.weekContext), ...future], from: PICK.weekContext };
+      return future.length < 4 ? undefined : { candles: [...d1.slice(-PICK.weekContext), ...future], from: PICK.weekContext, tf: 'D1' };
     }
     const future = deps.store.range(cfg.symbol, 'H1', start, weekEnd(start));
     const before = deps.store.latest(cfg.symbol, 'H1', PICK.weekContext, start);
-    return future.length < 90 ? undefined : { candles: [...before, ...future], from: before.length };
+    return future.length < 90 ? undefined : { candles: [...before, ...future], from: before.length, tf: 'H1' };
   }
 
   function tryChunk(lesson: LessonId, variant: string, cfg: SymbolConfig, tf: Timeframe, all: Candle[], rng: () => number): LearnQuestion | null {
@@ -161,8 +163,10 @@ export function createLearnService(deps: LearnDeps) {
     const forex = all.filter((s) => FOREX.includes(s.symbol));
     const stocks = all.filter((s) => s.market === 'us-stock');
     const calcOnly = lessonId === 'cost' || lessonId === 'size';
-    const pool = lessonId === 'stock' ? stocks : calcOnly || lessonId === 'timeframe' ? forex : [...forex, ...shuffle(stocks, rng).slice(0, 3)];
-    for (const cfg of shuffle(pool, rng)) {
+    const some = shuffle(stocks, rng).slice(0, 3);
+    const fx = shuffle(forex, rng);
+    const pool = lessonId === 'stock' ? shuffle(stocks, rng) : calcOnly || lessonId === 'timeframe' ? fx : rng() < PICK.forexFirst ? [...fx, ...some] : [...some, ...fx];
+    for (const cfg of pool) {
       const tf = shuffle(cfg.market === 'us-stock' ? TFS[lessonId].filter((t) => t === 'D1') : TFS[lessonId], rng)[0];
       if (!tf) continue;
       const q = tryChunk(lessonId, variant, cfg, tf, chunk(cfg, tf, rng), rng);
@@ -185,7 +189,7 @@ export function createLearnService(deps: LearnDeps) {
       // กราฟจำลองเปิดต่อจากราคาปิดเสมอ → ใส่ช่องว่างราคาให้บทที่ต้องใช้
       if (lesson === 'stock') for (let i = 300; i < all.length; i++) for (const key of ['open', 'high', 'low', 'close'] as const) all[i]![key] = Number((all[i]![key] * 0.9).toFixed(cfg.digits));
       const candles = all.slice(0, 400);
-      const week = { candles: all.slice(400 - PICK.weekContext), from: PICK.weekContext };
+      const week = { candles: all.slice(400 - PICK.weekContext), from: PICK.weekContext, tf };
       const q = makeQuestion(lesson, variant, { symbol: cfg.symbol, tf, digits: cfg.digits, candles, spec, spreadPoints: TYPICAL_SPREAD_POINTS[cfg.symbol], week }, rng);
       if (q) return q;
     }

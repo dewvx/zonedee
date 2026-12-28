@@ -151,7 +151,7 @@ export function trendQuestion(variant: string, q: QuestionInput): Made {
       { kind: 'mark', index: l2.pivotIndex, side: 'below', label: 'ก้น 2', tone: 'info' },
     ],
     answer: choice([['up', TREND_TH.up], ['down', TREND_TH.down], ['side', TREND_TH.side]], variant),
-    explain: `${why} จึงเป็น${TREND_TH[variant as keyof typeof TREND_TH]}`,
+    explain: `${why} จึง${variant === 'side' ? '' : 'เป็น'}${TREND_TH[variant as keyof typeof TREND_TH]}`,
     solution: [
       { kind: 'line', from: h1.pivotIndex, to: h2.pivotIndex, price: h1.price, label: 'ระดับยอด 1', tone },
       { kind: 'line', from: l1.pivotIndex, to: l2.pivotIndex, price: l1.price, label: 'ระดับก้น 1', tone },
@@ -196,11 +196,13 @@ export function zonesQuestion(variant: string, q: QuestionInput): Made {
 // ── บท 9 ──────────────────────────────────────────────────────────────
 
 export function structureQuestion(variant: string, q: QuestionInput, rng: Rng): Made {
+  const [type, way0] = variant.split('-');
+  const want = way0 === 'up' ? 'bull' : 'bear';
   const view = LEARN.view.default;
   const all = detectStructure(q.candles);
   const found = all
     .map((e, k) => ({ e, prev: all[k - 1] }))
-    .filter(({ e, prev }) => prev && e.type === variant && e.breakIndex >= view && e.breakIndex < q.candles.length);
+    .filter(({ e, prev }) => prev && e.type === type && e.direction === want && e.breakIndex >= view && e.breakIndex < q.candles.length);
   if (found.length === 0) return null;
   const { e, prev } = pick(found, rng);
   if (!prev) return null;
@@ -362,7 +364,7 @@ export function planQuestion(variant: string, q: QuestionInput, rng: Rng): Made 
   if (r.endTime !== null)
     solution.push({ kind: 'mark', index: at(r.endTime), side: up ? 'above' : 'below', label: variant === 'hit' ? 'ถึงเป้า' : 'ผิดทาง', tone: variant === 'hit' ? 'bull' : 'bear' });
   return {
-    lesson: 'plan', variant, symbol: q.symbol, tf: q.tf,
+    lesson: 'plan', variant, symbol: q.symbol, tf: q.week.tf,
     prompt: `แผน${up ? 'ฝั่งขึ้น' : 'ฝั่งลง'}: ปิดผ่านเส้น "เริ่มนับ" แล้วอาจไปถึง "เป้า" กดเล่นดูราคาทั้งสัปดาห์ แล้วตอบว่าแผนจบแบบไหน`,
     chart: {
       candles: [...q.week.candles],
