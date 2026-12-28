@@ -10,9 +10,11 @@ import JournalView from './views/JournalView';
 import ReplayView from './views/ReplayView';
 import ScannerView from './views/ScannerView';
 import WatchlistView from './views/WatchlistView';
+import WeeklyView from './views/WeeklyView';
 
 /** หน้าในแอป — เพิ่มหน้าใหม่ที่นี่ */
 const TABS = [
+  { id: 'weekly', icon: 'calendar', label: 'แผน', group: 'plan' },
   // เทรด forex / ทอง
   { id: 'chart', icon: 'chart', label: 'กราฟ', group: 'trade' },
   { id: 'backtest', icon: 'backtest', label: 'Backtest', group: 'trade' },
@@ -22,7 +24,7 @@ const TABS = [
   // หุ้น US
   { id: 'scanner', icon: 'scan', label: 'สแกนหุ้น', group: 'stock' },
   { id: 'watchlist', icon: 'invest', label: 'ลงทุน', group: 'stock' },
-] as const satisfies readonly { id: string; icon: IconName; label: string; group: 'trade' | 'stock' }[];
+] as const satisfies readonly { id: string; icon: IconName; label: string; group: 'plan' | 'trade' | 'stock' }[];
 type TabId = (typeof TABS)[number]['id'];
 
 const TAB_KEY = 'zonedee:tab';
@@ -142,6 +144,11 @@ export default function App() {
       <div className={`min-w-0 flex-1 ${tab === 'chart' ? '' : 'hidden'}`}>
         <ChartView nav={nav} />
       </div>
+      {tab === 'weekly' && (
+        <div className="min-w-0 flex-1">
+          <WeeklyView onOpenChart={openChart} />
+        </div>
+      )}
       {tab === 'backtest' && (
         <div className="min-w-0 flex-1">
           <BacktestView onOpenChart={openChart} />
