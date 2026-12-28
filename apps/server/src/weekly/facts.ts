@@ -6,6 +6,7 @@ import {
   isBucketClosed,
   isUsDst,
   keyLevels,
+  nyCloseBucketStart,
   resample,
   watchMetrics,
   type Candle,
@@ -39,12 +40,21 @@ export function expectedForexTime(now: number): number {
  * แท่ง D1 แบบ UTC มีวันอาทิตย์ 2 ชั่วโมงเป็นแท่งแยก ทำให้ ATR / RSI / swing เพี้ยน
  * วันที่ราคามาไม่ถึงช่วงท้าย (ขาดเกิน behindMs) ถือว่ายังไม่ปิด
  */
-function forexDays(store: CandleStore, symbol: string, now: number, days: number): Candle[] {
+export function forexDays(store: CandleStore, symbol: string, now: number, days: number): Candle[] {
   const h1 = store.range(symbol, 'H1', now - days * 1.5 * DAY, now).filter((c) => c.time + H1 <= now);
   const end = (h1.at(-1)?.time ?? 0) + H1;
-  return resample(h1, 'D1', 'ny-close')
-    .filter((c) => now >= c.time + DAY && end >= c.time + DAY - WEEKLY.behindMs)
-    .map((c) => ({ ...c, time: Math.floor((c.time + 3 * H1) / DAY) * DAY }))
+  // ช่วงที่อเมริกากับยุโรปเปลี่ยนเวลาไม่พร้อมกัน ตลาดเปิดก่อนหรือปิดหลัง 17:00 นิวยอร์ก 1 ชม.
+  // ชั่วโมงที่หลุดไปอยู่เสาร์/อาทิตย์จึงรวมกับศุกร์/จันทร์
+  const tradingDay = (t: number) => {
+    const d = Math.floor((nyCloseBucketStart(t) + 3 * H1) / DAY) * DAY;
+    const w = new Date(d).getUTCDay();
+    return w === 0 ? d + DAY : w === 6 ? d - DAY : d;
+  };
+  return resample(h1.map((c) => ({ ...c, time: tradingDay(c.time) })), 'D1')
+    .filter((c) => {
+      const close = nyCloseBucketStart(c.time) + DAY;
+      return now >= close && end >= close - WEEKLY.behindMs;
+    })
     .slice(-days);
 }
 

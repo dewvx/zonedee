@@ -27,6 +27,7 @@ import {
 } from './backtest';
 import type { ContractInfo } from './contract';
 import { JournalError, type JournalInput, type JournalStore } from './journal';
+import { LearnError, type LearnService } from './learn';
 import { WeeklyError, type WeeklyService } from './weekly/service';
 import { DEFAULT_LINE_PER_DAY, type AlertEngine } from './alerts/engine';
 import type { LineNotifier } from './alerts/line';
@@ -70,6 +71,8 @@ export interface AppDeps {
   news?: NewsCache;
   /** แผนรายสัปดาห์โดย agy */
   weekly?: WeeklyService;
+  /** หน้าเรียนรู้ */
+  learn?: LearnService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -89,6 +92,7 @@ export function createApp(deps: AppDeps) {
     fundamentals,
     news,
     weekly,
+    learn,
   } = deps;
   const app = express();
   // รูปกราฟใน journal ส่งมาเป็น data URL → เผื่อขนาดไว้
@@ -488,6 +492,32 @@ export function createApp(deps: AppDeps) {
     if (typeof req.body?.auto !== 'boolean') throw new WeeklyError('ต้องมี auto เป็น true หรือ false');
     w.setAuto(req.body.auto);
     res.json({ auto: req.body.auto });
+  }));
+
+  // ── หน้าเรียนรู้ (Phase 15) ───────────────────────────────────────────
+  const withLearn =
+    (fn: (l: LearnService, req: express.Request, res: express.Response) => void) =>
+    (req: express.Request, res: express.Response) => {
+      if (!learn) {
+        res.status(501).json({ error: 'server นี้ไม่ได้เปิดใช้หน้าเรียนรู้' });
+        return;
+      }
+      try {
+        fn(learn, req, res);
+      } catch (err) {
+        res.status(err instanceof LearnError ? err.status : 500).json({ error: (err as Error).message });
+      }
+    };
+  app.get('/api/learn', withLearn((l, _req, res) => res.json(l.states())));
+  app.get('/api/learn/daily', withLearn((l, _req, res) => res.json(l.daily())));
+  /** ?lesson=trend&variant=up&seed=1 — ไม่ใส่ variant = สุ่ม · seed เดิมได้ข้อเดิม (ใช้กับตัวอย่างในบทเรียน) */
+  app.get('/api/learn/question', withLearn((l, req, res) => {
+    const seed = req.query.seed === undefined ? undefined : Number(req.query.seed);
+    res.json(l.question(String(req.query.lesson ?? ''), req.query.variant as string | undefined, seed));
+  }));
+  app.post('/api/learn/answers', withLearn((l, req, res) => {
+    l.record(req.body ?? {});
+    res.status(201).json(l.states());
   }));
 
   // ── แจ้งเตือน (Phase 9) ───────────────────────────────────────────────
