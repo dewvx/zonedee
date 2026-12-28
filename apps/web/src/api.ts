@@ -453,3 +453,65 @@ export interface ScanResponse {
 export const fetchScanSources = () => request<ScanSource[]>('/api/scan/sources');
 export const runScan = (req: { source: string; symbols?: string[]; count?: number; options?: Partial<ScanOptions> }) =>
   postJson<ScanResponse>('/api/scan', req);
+
+// ── แผนรายสัปดาห์ (agy + Discord) ─────────────────────────────────────
+
+export type WeeklyOutcome = 'hit' | 'failed' | 'unfinished' | 'not-triggered' | 'void' | 'incomplete';
+
+export interface WeeklyOverview {
+  target: string;
+  auto: boolean;
+  /** กำลังทำอะไรอยู่ (null = ว่าง) */
+  step: string | null;
+  lastError: string | null;
+  discord: 'off' | 'invalid' | 'ready';
+  disclaimer: string;
+  score: { counted: number; hits: number; hitRate: number | null; guessRate: number | null; enough: boolean };
+  minCounted: number;
+  weeks: { week: string; plan: boolean; review: boolean; broken: string | null }[];
+}
+
+export interface WeeklyScenario {
+  direction: 'up' | 'down';
+  trigger: number;
+  target: number;
+  invalidation: number;
+  text: string;
+}
+
+export interface WeeklySymbolPlan {
+  symbol: string;
+  reading: string;
+  why: string;
+  risk: string;
+  scenarios: WeeklyScenario[];
+  createdAt: number;
+  added: boolean;
+  close: number;
+  asOf: string;
+  digits: number;
+}
+
+export interface WeeklyDetail {
+  week: string;
+  plan: {
+    createdAt: number;
+    late: boolean;
+    overview: string | null;
+    symbols: WeeklySymbolPlan[];
+    terms: { word: string; meaning: string }[];
+  } | null;
+  review: {
+    createdAt: number;
+    lesson: string | null;
+    results: { symbol: string; outcome: WeeklyOutcome; guess: number | null; scenario: WeeklyScenario }[];
+  } | null;
+  status: { skipped: Record<string, string>; lastError: string | null };
+  canGenerate: boolean;
+}
+
+export const fetchWeekly = () => request<WeeklyOverview>('/api/weekly');
+export const fetchWeeklyDetail = (week: string) => request<WeeklyDetail>(`/api/weekly/${week}`);
+export const generateWeekly = () => postJson<{ started: true }>('/api/weekly/generate', {});
+export const sendWeeklyDiscord = (week: string, what: 'plan' | 'review') => postJson<{ ok: true }>(`/api/weekly/${week}/discord`, { what });
+export const setWeeklyAuto = (auto: boolean) => putJson<{ auto: boolean }>('/api/weekly/auto', { auto });

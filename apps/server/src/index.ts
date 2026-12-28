@@ -17,6 +17,11 @@ import { NewsCache } from './news';
 import { createScanner } from './scanner';
 import { UserSymbolStore, createSymbolRegistry } from './user-symbols';
 import { WatchlistStore } from './watchlist';
+import { usStock } from './symbols';
+import { createAgy } from './weekly/agy';
+import { WEEKLY } from './weekly/config';
+import { createDiscord } from './weekly/discord';
+import { createWeeklyService } from './weekly/service';
 
 // ค่าลับ (LINE token) อยู่ใน <root>/.env — ไม่ขึ้น git (ดู .env.example)
 const ENV_FILE = resolve(import.meta.dirname, '../../../.env');
@@ -47,6 +52,20 @@ const engine = createAlertEngine({
   log: console.log,
   earnings: (symbol) => earnings.ensure(symbol),
 });
+// แผนรายสัปดาห์: agy เขียน แอปตรวจ เก็บใน <root>/weekly/ (ไม่ขึ้น git)
+const findOrStock = (symbol: string) => registry.find(symbol) ?? usStock(symbol, symbol, 20);
+const weekly = createWeeklyService({
+  store,
+  runFetch,
+  symbols: () =>
+    [...new Set([...WEEKLY.forex, ...watchlist.list().map((w) => w.symbol)])].slice(0, WEEKLY.maxSymbols).map(findOrStock),
+  findSymbol: findOrStock,
+  earnings: (symbol) => earnings.get(symbol),
+  agy: createAgy({ bin: process.env.AGY_BIN || undefined, model: process.env.AGY_MODEL || undefined }),
+  discord: createDiscord(process.env.DISCORD_WEBHOOK_URL),
+  dir: process.env.ZONEDEE_WEEKLY_DIR ?? resolve(import.meta.dirname, '../../../weekly'),
+  log: console.log,
+});
 const app = createApp({
   store,
   runFetch,
@@ -61,8 +80,10 @@ const app = createApp({
   earnings,
   fundamentals,
   news,
+  weekly,
 });
 engine.start(30_000);
+weekly.start();
 
 app.listen(PORT, () => {
   console.log(`[zonedee] server พร้อมที่ http://localhost:${PORT}`);

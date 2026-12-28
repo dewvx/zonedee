@@ -35,6 +35,8 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/backtest.ts    โหลดข้อมูลจาก SQLite + M1 แยก SL/TP + spread → รันท่า / เทียบทุกท่า / จูนพารามิเตอร์
   src/backtest-cli.ts npm run backtest (--tune, --grid)
   src/news.ts        ดึงข่าว Yahoo Finance + cache 15 นาที + สรุปด้วย Claude / Gemini AI
+  src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
+                     → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
   src/journal.ts     Journal (ตาราง journal + รูปใน data/journal/)
   src/alerts/        แจ้งเตือน: store (กฎ/เหตุการณ์), engine (ตรวจทุก 30 วิ เมื่อแท่งปิด), line (Messaging API)
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
@@ -49,12 +51,13 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/ingest.ts      บันทึก native TF แล้ว resample TF ลูกเฉพาะช่วงที่เปลี่ยน
   src/fetchers/      yahoo (forex intraday + หุ้น D1), mt5 (เรียก tools/mt5 ผ่าน Python), dukascopy
 tools/mt5/       สคริปต์ Python ดึงราคาจาก MT5 ของ XM (Windows) — ดู README ในโฟลเดอร์
+weekly/          แผนและผลตรวจรายสัปดาห์ที่สร้างในเครื่อง (ไม่ขึ้น git)
 data/            ไฟล์ SQLite (ราคา, journal, แจ้งเตือน, watchlist) + รูป journal (ไม่ขึ้น git)
-.env             LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID (ไม่ขึ้น git — ดู .env.example)
+.env             LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID / DISCORD_WEBHOOK_URL (ไม่ขึ้น git — ดู .env.example)
 apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/App.tsx        แถบเมนูซ้าย + สลับหน้า (หน้ากราฟเปิดค้างไว้) + ปุ่มสลับธีม
   src/theme.ts       ธีมมืด/สว่าง (จำใน localStorage) + สีของกราฟ canvas
-  src/views/         ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
+  src/views/         WeeklyView (แผนสัปดาห์), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
                      ScannerView, WatchlistView
   src/components/CandleChart.tsx  กราฟ — เวลาแสดงผลเลื่อนเป็นเวลาไทยใน toChartTime (ข้อมูลจริงยังเป็น UTC)
   src/chartTime.ts   toChartTime (เลื่อนเป็นเวลาไทยเพื่อแสดงผล) + snapTime
