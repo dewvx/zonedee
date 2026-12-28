@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LEVEL_STATUS_TH, rebalance, type KeyLevels, type LevelStatus, type Timeframe } from '@zonedee/core';
-import { addWatch, fetchWatchlist, refreshWatchlist, removeWatch, updateWatch, type WatchInput, type WatchRow } from '../api';
+import { addWatch, fetchFx, fetchWatchlist, refreshWatchlist, removeWatch, setFx, updateWatch, type Currency, type FxInfo, type WatchRow } from '../api';
 import { formatThaiDate } from '../format';
 import { Icon } from '../components/Icon';
-import { Empty, Field, Note, PageHeader, Stat } from '../components/ui';
+import { Empty, Note, PageHeader, Stat } from '../components/ui';
 import { StockSummaryModal } from '../components/StockSummaryModal';
+import { Choice, NumInput, WatchForm } from '../components/WatchForm';
+import { WatchIssues } from '../components/WatchIssues';
+import { other, thb, toUsd, usd } from '../money';
 
 const pct = (v: number | null, d = 1) => (v === null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(d)}%`);
-const usd = (v: number | null) =>
-  v === null ? '-' : `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tone = (v: number | null) => (v === null ? 'text-faint' : v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : '');
-
-const EMPTY: WatchInput = { symbol: '', shares: null, avgCost: null, dcaMonthly: null, targetPct: null, note: '' };
 
 const DAY = 86_400_000;
 const STATUS_CLS: Record<LevelStatus, string> = {
@@ -67,18 +66,26 @@ function EarningsBadge({ t }: { t: number | null }) {
 }
 
 /** จัดพอร์ตเดือนนี้: แบ่งเงิน DCA ให้กลับเข้าสัดส่วนเป้าหมาย */
-function RebalanceCard({ rows, defaultBudget }: { rows: WatchRow[]; defaultBudget: number }) {
+function RebalanceCard({ rows, rate }: { rows: WatchRow[]; rate: number | null }) {
   const [budget, setBudget] = useState<number | null>(null);
+  const known = rows.filter((r) => r.dcaMonthly !== null && r.dcaCurrency !== null);
+  const [picked, setCurrency] = useState<Currency | null>(null);
+  const currency: Currency = picked ?? (known.length > 0 && known.every((r) => r.dcaCurrency === 'USD') ? 'USD' : 'THB');
+  // ยอดตั้งต้น = รวม DCA ทุกตัวที่รู้หน่วย ในสกุลที่เลือก
+  const plan = known.map((r) => toUsd(r.dcaMonthly!, r.dcaCurrency!, rate));
+  const planUsd = plan.includes(null) ? null : plan.reduce<number>((a, v) => a + v!, 0);
+  const planned = known.every((r) => r.dcaCurrency === currency) ? known.reduce((a, r) => a + r.dcaMonthly!, 0) : planUsd === null ? 0 : currency === 'USD' ? planUsd : planUsd * (rate ?? 0);
   const [allowSell, setAllowSell] = useState(false);
-  const money = budget ?? defaultBudget;
+  const amount = budget ?? Math.round(planned * 100) / 100;
+  const amountUsd = toUsd(amount, currency, rate);
   const withTarget = rows.filter((r) => r.targetPct !== null && r.targetPct > 0 && r.metrics);
   const result = useMemo(
     () =>
       rebalance(
         withTarget.map((r) => ({ symbol: r.symbol, value: r.value ?? 0, price: r.metrics!.close, targetPct: r.targetPct })),
-        { budget: allowSell ? 0 : money, allowSell },
+        { budget: allowSell ? 0 : (amountUsd ?? 0), allowSell },
       ),
-    [withTarget, money, allowSell],
+    [withTarget, amountUsd, allowSell],
   );
 
   return (
@@ -97,25 +104,41 @@ function RebalanceCard({ rows, defaultBudget }: { rows: WatchRow[]; defaultBudge
           </button>
         </div>
         {!allowSell && (
-          <label className="flex items-center gap-2 text-xs text-muted">
-            เงินเดือนนี้ $
-            <input
-              type="number"
-              min={0}
-              value={money || ''}
-              placeholder="0"
-              onChange={(e) => setBudget(e.target.value === '' ? 0 : e.target.valueAsNumber)}
-              className="field w-24 tabular-nums"
+          <div className="flex items-center gap-2 text-xs text-muted">
+            <label className="flex items-center gap-2">
+              เงินเดือนนี้
+              <input
+                type="number"
+                min={0}
+                value={amount || ''}
+                placeholder="0"
+                onChange={(e) => setBudget(e.target.value === '' ? 0 : e.target.valueAsNumber)}
+                className="field w-24 tabular-nums"
+              />
+            </label>
+            <Choice
+              label="หน่วยของเงินเดือนนี้"
+              value={currency}
+              onChange={(c) => {
+                setCurrency(c);
+                setBudget(null);
+              }}
+              options={[['THB', 'บาท'], ['USD', 'ดอลลาร์']]}
             />
-          </label>
+          </div>
         )}
       </div>
-      {!result ? (
+      {!allowSell && (amountUsd === null || (budget === null && planUsd === null)) && rate === null && (amount > 0 || known.length > 0) ? (
+        <p className="px-5 py-4 text-[13px] text-warn">ยังไม่มีอัตราแลกเงิน ใส่ที่ด้านล่างของหน้าก่อน หรือเปลี่ยนเป็นดอลลาร์</p>
+      ) : !result ? (
         <p className="px-5 py-4 text-[13px] text-muted">ยังไม่มีตัวไหนตั้งเป้า % — กด "แก้" ที่แถวหุ้นแล้วใส่ เช่น VOO 60, QQQ 40</p>
       ) : (
         <>
           {Math.abs(result.targetSum - 100) > 0.01 && (
             <p className="px-5 pt-3 text-xs text-warn">เป้ารวมได้ {result.targetSum.toFixed(0)}% — แอปปรับสัดส่วนให้รวมเป็น 100% ให้เอง</p>
+          )}
+          {known.length < rows.filter((r) => r.dcaMonthly !== null).length && (
+            <p className="px-5 pt-3 text-xs text-warn">ยังไม่รวมยอดต่อเดือนที่ไม่รู้ว่าเป็นบาทหรือดอลลาร์ ตอบด้านบนก่อน</p>
           )}
           <table className="table">
             <thead>
@@ -144,6 +167,7 @@ function RebalanceCard({ rows, defaultBudget }: { rows: WatchRow[]; defaultBudge
                   </td>
                   <td className={`text-right tabular-nums ${x.trade > 0.005 ? 'text-bull' : x.trade < -0.005 ? 'text-bear' : 'text-faint'}`}>
                     {Math.abs(x.trade) < 0.005 ? '-' : `${x.trade > 0 ? '+' : ''}${usd(x.trade)}`}
+                    {Math.abs(x.trade) >= 0.005 && rate !== null && <div className="text-[11px] text-faint">≈ {thb(Math.abs(x.trade) * rate)}</div>}
                   </td>
                   <td className="text-right tabular-nums text-muted">{Math.abs(x.shares) < 0.0005 ? '-' : x.shares.toFixed(3)}</td>
                   <td className="pr-5 text-right tabular-nums text-fg-2">{x.afterPct.toFixed(1)}%</td>
@@ -163,24 +187,49 @@ function RebalanceCard({ rows, defaultBudget }: { rows: WatchRow[]; defaultBudge
   );
 }
 
-function NumInput({ value, onChange, placeholder, step = 'any' }: { value: number | null | undefined; onChange: (v: number | null) => void; placeholder?: string; step?: string }) {
+/** อัตราที่ใช้แปลง แก้เองได้เมื่อดึงไม่ได้หรืออยากให้ตรงกับ Dime */
+function FxLine({ fx, onSet }: { fx: FxInfo; onSet: (rate: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const r = fx.usdThb;
   return (
-    <input
-      type="number"
-      min={0}
-      step={step}
-      placeholder={placeholder}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value === '' ? null : e.target.valueAsNumber)}
-      className="field tabular-nums"
-    />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+      <span>
+        {r ? `อัตราแลกเงิน 1 ดอลลาร์ = ${r.rate.toFixed(2)} บาท (${r.source === 'manual' ? 'กรอกเอง' : 'Yahoo'} ${formatThaiDate(r.asOf)}) อัตราของ Dime อาจต่างจากนี้` : 'ยังไม่มีอัตราแลกเงิน'}
+      </span>
+      {fx.error && <span className="text-warn">ดึงอัตราใหม่ไม่ได้{r ? ' จึงใช้ค่าเดิม' : ' กรอกเองได้'}</span>}
+      {open || !r ? (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft !== null) onSet(draft);
+            setOpen(false);
+          }}
+        >
+          <span className="w-24">
+            <NumInput label="1 ดอลลาร์ = กี่บาท" value={draft} onChange={setDraft} placeholder="เช่น 34" />
+          </span>
+          <button className="btn btn-sm" disabled={draft === null}>
+            ใช้อัตรานี้
+          </button>
+        </form>
+      ) : (
+        <button className="text-accent hover:underline" onClick={() => setOpen(true)}>
+          แก้อัตรา
+        </button>
+      )}
+    </div>
   );
 }
 
 export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: string, tf: Timeframe) => void }) {
   const [rows, setRows] = useState<WatchRow[]>([]);
-  const [draft, setDraft] = useState<WatchInput>(EMPTY);
-  const [editing, setEditing] = useState<{ id: number; draft: WatchInput } | null>(null);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [fx, setFxInfo] = useState<FxInfo | null>(null);
+  const rate = fx?.usdThb?.rate ?? null;
+  const [adding, setAdding] = useState(false);
+  const editRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [selectedSummaryRow, setSelectedSummaryRow] = useState<WatchRow | null>(null);
@@ -192,9 +241,20 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
         .catch((e: Error) => setMsg({ kind: 'error', text: e.message })),
     [],
   );
+  // เปิดหน้า: แสดงของเดิมทันที แล้วถ้าราคาเก่า server ดึงให้ (ไม่เกินวันละครั้ง)
   useEffect(() => {
     void reload();
+    fetchFx().then(setFxInfo).catch((e: Error) => setFxInfo({ usdThb: null, error: e.message }));
+    refreshWatchlist(true)
+      .then((r) => {
+        if (r.errors.length) setMsg({ kind: 'error', text: `อัปเดตราคาเองไม่ครบ: ${r.errors.join(' / ')}` });
+        if (r.updated > 0) void reload();
+      })
+      .catch(() => undefined); // ราคาเดิมยังใช้ได้ กดอัปเดตเองได้
   }, [reload]);
+  useEffect(() => {
+    if (editId !== null) editRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [editId]);
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
@@ -203,8 +263,10 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
       const r = await fn();
       if (ok) setMsg({ kind: 'ok', text: typeof r === 'string' ? r : ok });
       await reload();
+      return true;
     } catch (e) {
       setMsg({ kind: 'error', text: (e as Error).message });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -216,13 +278,17 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
     const costRows = held.filter((r) => r.cost !== null);
     const cost = costRows.reduce((a, r) => a + (r.cost ?? 0), 0);
     const valueWithCost = costRows.reduce((a, r) => a + (r.value ?? 0), 0);
-    const dca = rows.reduce((a, r) => a + (r.dcaMonthly ?? 0), 0);
+    // รวม DCA เฉพาะตัวที่รู้หน่วยและแปลงได้
+    const dca = rows.reduce((a, r) => a + (r.dcaMonthly !== null && r.dcaCurrency ? (toUsd(r.dcaMonthly, r.dcaCurrency, rate) ?? 0) : 0), 0);
+    // บาทที่แปลงไม่ได้เพราะไม่มีอัตรา ต้องบอก ไม่ใช่ตัดทิ้งเงียบๆ
+    const dcaThb = rate === null ? rows.reduce((a, r) => a + (r.dcaCurrency === 'THB' ? (r.dcaMonthly ?? 0) : 0), 0) : 0;
     const day = held.reduce((a, r) => {
       const c = r.metrics?.change1d;
       return c == null || r.value === null ? a : a + r.value - r.value / (1 + c / 100);
     }, 0);
-    return { value, cost, pnl: costRows.length ? valueWithCost - cost : null, pnlPct: cost ? ((valueWithCost - cost) / cost) * 100 : null, dca, day };
-  }, [rows]);
+    return { value, cost, pnl: costRows.length ? valueWithCost - cost : null, pnlPct: cost ? ((valueWithCost - cost) / cost) * 100 : null, dca, dcaThb, day, unchecked: rows.filter((r) => r.costIssue).length };
+  }, [rows, rate]);
+  const editing = rows.find((r) => r.id === editId);
   const lastData = rows.reduce((a, r) => Math.max(a, r.metrics?.lastTime ?? 0), 0);
 
   return (
@@ -239,6 +305,19 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
           <Icon name="refresh" size={15} className={busy ? 'animate-spin' : ''} />
           อัปเดตราคา
         </button>
+        {rows.length > 0 && (
+          <button
+            className="btn btn-primary"
+            disabled={adding && editId === null}
+            onClick={() => {
+              setEditId(null);
+              setAdding(true);
+            }}
+          >
+            <Icon name="plus" size={14} />
+            เพิ่มหุ้น
+          </button>
+        )}
       </PageHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -250,51 +329,56 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
         )}
 
         {rows.length > 0 && (
-          <div className="card flex flex-wrap items-end gap-x-10 gap-y-4 px-6 py-5">
+          <div className="card flex flex-wrap items-start gap-x-10 gap-y-4 px-6 py-5">
             <div>
               <div className="text-xs text-muted">มูลค่าพอร์ต</div>
               <div className="text-[28px] font-semibold leading-tight tracking-tight tabular-nums text-fg">{usd(total.value)}</div>
+              {rate !== null && <div className="text-xs tabular-nums text-muted">≈ {thb(total.value * rate)}</div>}
             </div>
-            <Stat label="กำไร/ขาดทุน" value={usd(total.pnl)} sub={pct(total.pnlPct)} tone={total.pnl === null ? undefined : total.pnl >= 0 ? 'up' : 'down'} />
+            <Stat label="กำไร/ขาดทุน" value={usd(total.pnl)} sub={total.unchecked ? `${total.pnl === null ? '' : `${pct(total.pnlPct)} · `}ยังไม่รวม ${total.unchecked} ตัวที่ต้องตรวจ` : pct(total.pnlPct)} tone={total.pnl === null ? undefined : total.pnl >= 0 ? 'up' : 'down'} />
             <Stat label="วันนี้" value={usd(total.day)} tone={total.day >= 0 ? 'up' : 'down'} />
-            {total.dca > 0 && <Stat label="DCA ต่อเดือน" value={usd(total.dca)} />}
+            {total.dca + total.dcaThb > 0 && (
+              <Stat
+                label="DCA ต่อเดือน"
+                value={total.dcaThb === 0 ? usd(total.dca) : [total.dca > 0 && usd(total.dca), thb(total.dcaThb)].filter(Boolean).join(' + ')}
+                sub={rate === null ? undefined : `≈ ${thb(total.dca * rate)}`}
+              />
+            )}
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!draft.symbol) return;
-            void run(async () => {
-              await addWatch(draft);
-              setDraft(EMPTY);
-            }, `เพิ่ม ${String(draft.symbol).toUpperCase()} แล้ว`);
-          }}
-          className="card grid grid-cols-2 items-end gap-3 p-5 sm:grid-cols-7"
-        >
-          <Field label="ticker (เช่น VOO, NVDA)">
-            <input value={draft.symbol} onChange={(e) => setDraft({ ...draft, symbol: e.target.value.toUpperCase() })} className="field" />
-          </Field>
-          <Field label="จำนวนหุ้น">
-            <NumInput value={draft.shares} onChange={(v) => setDraft({ ...draft, shares: v })} placeholder="ไม่ใส่ = แค่ติดตาม" />
-          </Field>
-          <Field label="ต้นทุนเฉลี่ย $">
-            <NumInput value={draft.avgCost} onChange={(v) => setDraft({ ...draft, avgCost: v })} />
-          </Field>
-          <Field label="DCA/เดือน $">
-            <NumInput value={draft.dcaMonthly} onChange={(v) => setDraft({ ...draft, dcaMonthly: v })} />
-          </Field>
-          <Field label="เป้า % ในพอร์ต">
-            <NumInput value={draft.targetPct} onChange={(v) => setDraft({ ...draft, targetPct: v })} placeholder="เช่น 40" />
-          </Field>
-          <Field label="โน้ต">
-            <input value={draft.note ?? ''} onChange={(e) => setDraft({ ...draft, note: e.target.value })} className="field" />
-          </Field>
-          <button type="submit" disabled={busy || !draft.symbol} className="btn btn-primary">
-            <Icon name="plus" size={14} />
-            {busy ? 'กำลังเพิ่ม…' : 'เพิ่มหุ้น'}
-          </button>
-        </form>
+        <WatchIssues rows={rows} busy={busy} onFix={(id, patch) => void run(() => updateWatch(id, patch))} onEdit={setEditId} />
+
+        {editing ? (
+          <div ref={editRef}>
+            <WatchForm
+              key={editing.id}
+              row={editing}
+              rate={rate}
+              busy={busy}
+              onCancel={() => setEditId(null)}
+              onSave={async (input) => {
+                const ok = await run(() => updateWatch(editing.id, input), `บันทึก ${editing.symbol} แล้ว`);
+                if (ok) setEditId(null);
+                return ok;
+              }}
+            />
+          </div>
+        ) : (
+          (adding || rows.length === 0) && (
+            <WatchForm
+              key="new"
+              rate={rate}
+              busy={busy}
+              onCancel={rows.length > 0 ? () => setAdding(false) : undefined}
+              onSave={async (input) => {
+                const ok = await run(() => addWatch(input).then(() => undefined), `เพิ่ม ${input.symbol} แล้ว`);
+                if (ok) setAdding(false);
+                return ok;
+              }}
+            />
+          )
+        )}
 
         {rows.length === 0 ? (
           <Empty icon="invest" title="ยังไม่มีหุ้นใน watchlist">
@@ -326,7 +410,6 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
             <tbody>
               {rows.map((r) => {
                 const m = r.metrics;
-                const isEditing = editing?.id === r.id;
                 return (
                   <tr key={r.id} className="align-top">
                     <td className="pl-5">
@@ -399,56 +482,32 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
                         ยังไม่มีราคา — กด ⟳ อัปเดตราคา
                       </td>
                     )}
-                    <td className="text-right tabular-nums">
-                      {isEditing ? (
-                        <div className="ml-auto w-24 space-y-1">
-                          <NumInput value={editing.draft.shares} onChange={(v) => setEditing({ ...editing, draft: { ...editing.draft, shares: v } })} placeholder="หุ้น" />
-                          <NumInput value={editing.draft.avgCost} onChange={(v) => setEditing({ ...editing, draft: { ...editing.draft, avgCost: v } })} placeholder="ต้นทุน $" />
-                          <NumInput value={editing.draft.dcaMonthly} onChange={(v) => setEditing({ ...editing, draft: { ...editing.draft, dcaMonthly: v } })} placeholder="DCA/เดือน" />
-                          <NumInput value={editing.draft.targetPct} onChange={(v) => setEditing({ ...editing, draft: { ...editing.draft, targetPct: v } })} placeholder="เป้า %" />
-                        </div>
-                      ) : (
-                        <>
-                          {usd(r.value)}
-                          {r.shares !== null && <div className="text-[11px] text-faint">{r.shares} หุ้น</div>}
-                        </>
-                      )}
+                    <td className="whitespace-nowrap text-right tabular-nums">
+                      {usd(r.value)}
+                      {r.shares !== null && <div className="text-[11px] text-faint" title={`${r.shares} หุ้น`}>{r.shares.toLocaleString('en-US', { maximumFractionDigits: 4 })} หุ้น</div>}
                     </td>
-                    <td className={`text-right tabular-nums ${tone(r.pnl)}`}>
-                      {usd(r.pnl)}
+                    <td className={`whitespace-nowrap text-right tabular-nums ${tone(r.pnl)}`}>
+                      {r.costIssue ? <span className="badge bg-warn/15 text-warn">ต้องตรวจต้นทุน</span> : usd(r.pnl)}
                       {r.pnlPct !== null && <div className="text-[11px]">{pct(r.pnlPct)}</div>}
                     </td>
-                    <td className="text-right tabular-nums text-muted">
+                    <td className="whitespace-nowrap text-right tabular-nums text-muted">
                       {r.value !== null && total.value > 0 ? `${((r.value / total.value) * 100).toFixed(0)}%` : '-'}
                       {r.targetPct !== null && <div className="text-[11px]">เป้า {r.targetPct}%</div>}
-                      {r.dcaMonthly ? <div className="text-[11px]">DCA {usd(r.dcaMonthly)}</div> : null}
+                      {r.dcaMonthly ? <div className="text-[11px]" title={r.dcaCurrency ? `≈ ${other(r.dcaMonthly, r.dcaCurrency, rate) ?? '-'}` : 'ยังไม่รู้ว่าเป็นบาทหรือดอลลาร์'}>DCA {r.dcaCurrency === 'THB' ? '฿' : r.dcaCurrency === 'USD' ? '$' : ''}{r.dcaMonthly.toLocaleString('en-US')}{r.dcaCurrency ? '' : ' ?'}</div> : null}
                     </td>
                     <td className="whitespace-nowrap pl-2 pr-4 text-right">
-                      {isEditing ? (
-                        <>
-                          <button onClick={() => void run(async () => { await updateWatch(r.id, editing.draft); setEditing(null); })} className="btn btn-sm btn-primary">
-                            บันทึก
-                          </button>
-                          <button onClick={() => setEditing(null)} className="btn btn-sm btn-ghost ml-1">
-                            ยกเลิก
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button onClick={() => setSelectedSummaryRow(r)} className="btn btn-sm btn-ghost" title="ดูสรุปวิเคราะห์หุ้นและงบการเงิน">
-                            สรุป
-                          </button>
-                          <button onClick={() => onOpenChart?.(r.symbol, 'D1')} className="btn btn-sm btn-ghost">
-                            กราฟ
-                          </button>
-                          <button onClick={() => setEditing({ id: r.id, draft: { shares: r.shares, avgCost: r.avgCost, dcaMonthly: r.dcaMonthly, targetPct: r.targetPct, note: r.note } })} className="btn btn-sm btn-ghost">
-                            แก้
-                          </button>
-                          <button onClick={() => window.confirm(`เอา ${r.symbol} ออก?`) && void run(() => removeWatch(r.id))} className="btn btn-sm btn-ghost btn-danger">
-                            ลบ
-                          </button>
-                        </>
-                      )}
+                      <button onClick={() => setSelectedSummaryRow(r)} className="btn btn-sm btn-ghost" title="ดูสรุปวิเคราะห์หุ้นและงบการเงิน">
+                        สรุป
+                      </button>
+                      <button onClick={() => onOpenChart?.(r.symbol, 'D1')} className="btn btn-sm btn-ghost">
+                        กราฟ
+                      </button>
+                      <button onClick={() => setEditId(r.id)} className="btn btn-sm btn-ghost">
+                        แก้
+                      </button>
+                      <button onClick={() => window.confirm(`เอา ${r.symbol} ออก?`) && void run(() => removeWatch(r.id))} className="btn btn-sm btn-ghost btn-danger">
+                        ลบ
+                      </button>
                     </td>
                   </tr>
                 );
@@ -457,7 +516,8 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
           </table>
           </div>
         )}
-        {rows.length > 0 && <RebalanceCard rows={rows} defaultBudget={total.dca} />}
+        {rows.length > 0 && <RebalanceCard rows={rows} rate={rate} />}
+        {fx && <FxLine fx={fx} onSet={(v) => void run(async () => setFxInfo(await setFx(v)))} />}
 
         <p className="text-xs leading-relaxed text-faint">
           แนวรับต้านคำนวณจาก swing ของกราฟ D1 (● ยิ่งมากยิ่งแข็ง) · วันประกาศงบประมาณจาก Yahoo อาจคลาด ±2 วัน · ราคาจาก Yahoo Finance (ปรับ split แล้ว ไม่รวมปันผล) มูลค่าเป็น USD — ตัวเลขเป็นข้อมูลประกอบ ไม่ใช่คำแนะนำซื้อขาย

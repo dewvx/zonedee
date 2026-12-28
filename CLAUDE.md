@@ -32,7 +32,7 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
                      today.ts = งานวันนี้และทางเดิน 3 ขั้น (แนะนำอย่างเดียว ห้ามมีขั้น "พร้อมใช้เงินจริง")
   src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
-  src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), keyLevels (แนวรับต้านแบบง่าย),
+  src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), checkCost (ต้นทุนที่กรอกแปลกไหม), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
 apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/app.ts         routes ทั้งหมด: symbols, candles, fetch, contract, strategies, backtest, news,
@@ -52,7 +52,8 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/alerts/        แจ้งเตือน: store (กฎ/เหตุการณ์), engine (ตรวจทุก 30 วิ เมื่อแท่งปิด), line (Messaging API)
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
   src/scanner.ts     สแกนหุ้น (Yahoo screener / หุ้นยอดนิยม 100 ตัว + D1 cache 10 นาที)
-  src/watchlist.ts   watchlist ลงทุน + ตัวเลขพอร์ต + แนวรับต้าน + เป้า %
+  src/watchlist.ts   watchlist ลงทุน + ตัวเลขพอร์ต + แนวรับต้าน + เป้า % · ต้นทุนเก็บเป็นดอลลาร์ต่อหุ้น ต้นทุนแปลกแค่ทัก ห้ามแก้ให้เอง
+  src/fx.ts          อัตรา USD/THB (Yahoo วันละครั้ง หรือกรอกเอง)
   src/earnings.ts    cache วันประกาศงบ (Yahoo quote, 12 ชม.)
   src/user-symbols.ts หุ้น US ที่ผู้ใช้เพิ่มเอง + registry (รายการหลัก + ที่เพิ่ม)
   src/fetch-runner.ts สั่งดึงจากในแอป (กันดึงซ้ำ symbol เดียวกัน)

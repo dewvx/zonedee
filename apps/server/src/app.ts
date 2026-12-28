@@ -44,7 +44,8 @@ import { TICKER_RE, type SymbolRegistry, type UserSymbolStore } from './user-sym
 import type { EarningsCache } from './earnings';
 import type { FundamentalsCache } from './fundamentals';
 import type { NewsCache } from './news';
-import { watchRows, type WatchInput, type WatchlistStore } from './watchlist';
+import type { FxStore } from './fx';
+import { lastUsSession, watchRows, type WatchInput, type WatchlistStore } from './watchlist';
 
 export interface AppDeps {
   store: CandleStore;
@@ -63,6 +64,8 @@ export interface AppDeps {
   userSymbols?: UserSymbolStore;
   /** watchlist ลงทุน (Phase 11) */
   watchlist?: WatchlistStore;
+  /** อัตราแลกเงินของหน้าลงทุน */
+  fx?: FxStore;
   /** ตัวสแกนหุ้นซิ่ง (Phase 10) */
   scan?: (req: ScanRequest) => Promise<ScanResponse>;
   /** วันประกาศงบ (หน้าลงทุน + แจ้งเตือน) */
@@ -93,6 +96,7 @@ export function createApp(deps: AppDeps) {
     registry,
     userSymbols,
     watchlist,
+    fx,
     scan,
     earnings,
     fundamentals,
@@ -699,11 +703,38 @@ export function createApp(deps: AppDeps) {
     watchlist?.remove(Number(req.params.id));
     res.status(204).end();
   });
-  /** ดึงราคาใหม่ของหุ้นทุกตัวใน watchlist (Yahoo D1) + วันประกาศงบ + งบการเงิน */
-  app.post('/api/watchlist/refresh', async (_req, res) => {
+  /** อัตราแลกเงิน — ดึงไม่ได้ก็ตอบค่าเดิมพร้อมสาเหตุ */
+  app.get('/api/fx', async (_req, res) => {
+    if (!fx) return fail(res, new Error('server นี้ไม่ได้เปิดใช้อัตราแลกเงิน'), 501);
+    res.json(await fx.get());
+  });
+  app.put('/api/fx', (req, res) => {
+    if (!fx) return fail(res, new Error('server นี้ไม่ได้เปิดใช้อัตราแลกเงิน'), 501);
+    try {
+      res.json(fx.setManual(req.body?.rate));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  let autoRefreshedFor = 0;
+  /**
+   * ดึงราคาใหม่ของหุ้นทุกตัวใน watchlist (Yahoo D1) + วันประกาศงบ + งบการเงิน
+   * { auto: true } = เปิดหน้ามาเอง → ทำเฉพาะเมื่อราคาเก่ากว่าวันซื้อขายล่าสุด และครั้งเดียวต่อวันซื้อขาย (วันหยุดตลาดจะได้ไม่ดึงซ้ำ)
+   */
+  app.post('/api/watchlist/refresh', async (req, res) => {
     const errors: string[] = [];
     let updated = 0;
     const items = watchlist?.list() ?? [];
+    if (req.body?.auto === true) {
+      const session = lastUsSession(Date.now());
+      const stale = items.some((w) => (store.lastTime(w.symbol, 'D1') ?? 0) < session);
+      if (!stale || autoRefreshedFor === session) {
+        res.json({ updated: 0, errors: [], skipped: true });
+        return;
+      }
+      autoRefreshedFor = session;
+    }
     if (earnings && items.length) {
       await earnings.refresh(items.map((w) => w.symbol)).catch((e: Error) => errors.push(`วันประกาศงบ: ${e.message}`));
     }

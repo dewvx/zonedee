@@ -2,15 +2,19 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  checkCost,
   keyLevels,
   summarizeStock,
   watchMetrics,
+  type CostIssue,
   type FundamentalData,
   type KeyLevels,
   type StockSummaryResult,
   type WatchMetrics,
 } from '@zonedee/core';
 import type { CandleStore } from './store';
+
+export type Currency = 'THB' | 'USD';
 
 /** หุ้นในพอร์ตลงทุนระยะยาว (Dime) */
 export interface WatchItem {
@@ -20,15 +24,21 @@ export interface WatchItem {
   shares: number | null;
   /** ต้นทุนเฉลี่ยต่อหุ้น (USD) */
   avgCost: number | null;
-  /** ตั้งใจ DCA เดือนละเท่าไร (USD) */
+  /** เวลาที่กรอกต้นทุนนี้ (ใช้เทียบกับราคาช่วงนั้น) */
+  costAt: number | null;
+  /** ต้นทุนที่แอปทักแล้วผู้ใช้ยืนยันว่าถูก */
+  costConfirmed: number | null;
+  /** ตั้งใจ DCA เดือนละเท่าไร ในหน่วย dcaCurrency */
   dcaMonthly: number | null;
+  /** null ทั้งที่มียอด = รายการเก่าที่ไม่เคยบอกหน่วย ต้องถามก่อนใช้ */
+  dcaCurrency: Currency | null;
   /** สัดส่วนเป้าหมายในพอร์ต % (ใช้คำนวณ rebalance) */
   targetPct: number | null;
   note: string;
   addedAt: number;
 }
 
-export type WatchInput = Partial<Omit<WatchItem, 'id' | 'addedAt'>>;
+export type WatchInput = Partial<Omit<WatchItem, 'id' | 'addedAt' | 'costAt'>>;
 
 export interface WatchRow extends WatchItem {
   metrics: WatchMetrics | null;
@@ -40,6 +50,8 @@ export interface WatchRow extends WatchItem {
   summary: StockSummaryResult | null;
   /** วันประกาศงบครั้งถัดไป (UTC ms, ค่าประมาณจาก Yahoo) */
   earnings: number | null;
+  /** ต้นทุนดูแปลก รอผู้ใช้ตรวจ — ระหว่างนี้ไม่คิดกำไร */
+  costIssue: CostIssue | null;
   /** มูลค่าตอนนี้ / ต้นทุนรวม / กำไร (USD) */
   value: number | null;
   cost: number | null;
@@ -65,10 +77,10 @@ export class WatchlistStore {
 
   list(): WatchItem[] {
     return (this.db.prepare('SELECT * FROM watchlist ORDER BY id').all() as unknown as { id: number; added_at: number; data: string }[]).map(
-      // targetPct มาทีหลัง — แถวเก่าไม่มีช่องนี้
+      // ช่องที่มาทีหลัง — แถวเก่าไม่มี
       (r) => {
         const d = JSON.parse(r.data) as Omit<WatchItem, 'id' | 'addedAt'>;
-        return { ...d, targetPct: d.targetPct ?? null, id: r.id, addedAt: r.added_at };
+        return { ...d, targetPct: d.targetPct ?? null, costAt: d.costAt ?? null, costConfirmed: d.costConfirmed ?? null, dcaCurrency: d.dcaCurrency ?? null, id: r.id, addedAt: r.added_at };
       },
     );
   }
@@ -77,15 +89,20 @@ export class WatchlistStore {
     return this.list().find((x) => x.id === id) ?? null;
   }
 
-  private clean(m: WatchInput) {
+  private clean(m: WatchInput, cur?: WatchItem) {
     const symbol = String(m.symbol ?? '').trim().toUpperCase();
     if (!symbol) throw new Error('ต้องมี symbol');
     const target = num(m.targetPct);
+    const avgCost = num(m.avgCost);
+    const dcaMonthly = num(m.dcaMonthly);
     return {
       symbol,
       shares: num(m.shares),
-      avgCost: num(m.avgCost),
-      dcaMonthly: num(m.dcaMonthly),
+      avgCost,
+      costAt: avgCost === null ? null : cur?.avgCost === avgCost ? cur.costAt : Date.now(),
+      costConfirmed: avgCost !== null && m.costConfirmed === avgCost ? avgCost : null,
+      dcaMonthly,
+      dcaCurrency: dcaMonthly !== null && (m.dcaCurrency === 'THB' || m.dcaCurrency === 'USD') ? m.dcaCurrency : null,
       targetPct: target === null ? null : Math.min(target, 100),
       note: String(m.note ?? '').slice(0, 500),
     };
@@ -101,7 +118,7 @@ export class WatchlistStore {
   update(id: number, input: WatchInput): WatchItem {
     const cur = this.get(id);
     if (!cur) throw new Error(`ไม่เจอรายการ #${id}`);
-    this.db.prepare('UPDATE watchlist SET data = ? WHERE id = ?').run(JSON.stringify(this.clean({ ...cur, ...input })), id);
+    this.db.prepare('UPDATE watchlist SET data = ? WHERE id = ?').run(JSON.stringify(this.clean({ ...cur, ...input }, cur)), id);
     return this.get(id)!;
   }
 
@@ -120,13 +137,18 @@ export function watchRows(
   store: CandleStore,
   earnings: (symbol: string) => number | null = () => null,
   fundamentals: (symbol: string) => FundamentalData | null = () => null,
+  now = Date.now(),
 ): WatchRow[] {
   return items.map((it) => {
     const candles = store.latest(it.symbol, 'D1', 600);
     const metrics = watchMetrics(candles);
     const levels = keyLevels(candles);
     const value = metrics && it.shares !== null ? metrics.close * it.shares : null;
-    const cost = it.shares !== null && it.avgCost !== null ? it.shares * it.avgCost : null;
+    const costIssue =
+      it.avgCost === null
+        ? null
+        : checkCost({ avgCost: it.avgCost, shares: it.shares, confirmed: it.costConfirmed, enteredAt: it.costAt ?? it.addedAt }, store.latest(it.symbol, 'D1', 3000), now);
+    const cost = !costIssue && it.shares !== null && it.avgCost !== null ? it.shares * it.avgCost : null;
     const pnl = value !== null && cost !== null ? value - cost : null;
     const fund = fundamentals(it.symbol);
     const earningsTime = earnings(it.symbol);
@@ -150,10 +172,20 @@ export function watchRows(
       fundamentals: fund,
       summary,
       earnings: earningsTime,
+      costIssue,
       value,
       cost,
       pnl,
       pnlPct: pnl !== null && cost ? (pnl / cost) * 100 : null,
     };
   });
+}
+
+/** วันซื้อขายล่าสุดของหุ้น US ที่ปิดแล้ว (00:00 UTC ของวันนั้น) — ไม่รู้จักวันหยุดของตลาด */
+export function lastUsSession(now: number): number {
+  const day = 86_400_000;
+  // ปิด 20:00–21:00 UTC เผื่อให้ราคาปิดมาถึง
+  let d = Math.floor((now - 22 * 3_600_000) / day) * day;
+  while ([0, 6].includes(new Date(d).getUTCDay())) d -= day;
+  return d;
 }
