@@ -22,6 +22,7 @@ import type {
   Stats,
   StockTimeframe,
   Timeframe,
+  TodayStatus,
   FundamentalData,
   StockSummaryResult,
   StockNewsItem,
@@ -603,6 +604,12 @@ export const setWeeklyAuto = (auto: boolean) => putJson<{ auto: boolean }>('/api
 export type LearnQuestionResponse = LearnQuestion & { sample: boolean };
 export type { LessonState } from '@zonedee/core';
 
+export interface TodayResponse extends TodayStatus {
+  /** สัปดาห์ของแผนที่ควรอ่านตอนนี้ */
+  plan: string | null;
+  backup: { last: number | null; error: string | null; warning: string | null } | null;
+}
+export const fetchToday = () => request<TodayResponse>('/api/today');
 export const fetchLearnStates = () => request<LessonState[]>('/api/learn');
 export const fetchLearnDaily = () => request<LessonId[]>('/api/learn/daily');
 export const fetchLearnQuestion = (lesson: LessonId, variant?: string, seed?: number) => {

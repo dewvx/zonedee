@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LessonId, Timeframe } from '@zonedee/core';
-import { fetchAlertEvents } from './api';
+import { fetchAlertEvents, fetchToday, type TodayResponse } from './api';
 import { Icon, Logo, type IconName } from './components/Icon';
+import { allDone } from './learn/today';
 import { setTheme, useTheme } from './theme';
 import AlertsView from './views/AlertsView';
 import BacktestView from './views/BacktestView';
@@ -101,6 +102,21 @@ export default function App() {
     return () => clearInterval(id);
   }, [markSeen]);
 
+  // ── วันนี้: หน้าเรียนรู้ + จุดบนไอคอนเมื่อยังไม่ครบ ──
+  const [today, setToday] = useState<TodayResponse | null>(null);
+  const loadToday = useCallback(() => {
+    fetchToday()
+      .then(setToday)
+      .catch(() => undefined); // server ปิดอยู่ — ลองใหม่รอบหน้า
+  }, []);
+  // เปลี่ยนหน้า (อาจเพิ่งฝึกหรืออ่านแผนมา) และทุก 5 นาที (ข้ามเที่ยงคืน)
+  useEffect(() => {
+    loadToday();
+    const id = setInterval(loadToday, 5 * 60_000);
+    return () => clearInterval(id);
+  }, [loadToday, tab]);
+  const todayLeft = today !== null && !allDone(today);
+
   /** หน้าอื่นสั่งเปิดกราฟ symbol/TF/เวลาที่ต้องการ */
   const openChart = (symbol: string, tf: Timeframe) => {
     setNav({ symbol, tf, id: Date.now() });
@@ -146,6 +162,7 @@ export default function App() {
                     {unread > 9 ? '9+' : unread}
                   </span>
                 )}
+                {t.id === 'learn' && todayLeft && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-accent" title="วันนี้ยังทำไม่ครบ" />}
               </span>
               <span>{t.label}</span>
             </button>
@@ -170,7 +187,7 @@ export default function App() {
       )}
       {tab === 'learn' && (
         <div className="min-w-0 flex-1">
-          <LearnView nav={learnNav} onOpenReplay={openPractice} onOpenWeekly={() => setTab('weekly')} />
+          <LearnView nav={learnNav} today={today} onProgress={loadToday} onOpenReplay={openPractice} onOpenWeekly={() => setTab('weekly')} />
         </div>
       )}
       {tab === 'backtest' && (

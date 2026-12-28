@@ -16,6 +16,7 @@ import { Empty, Note, PageHeader, Stat } from '../components/ui';
 import { OUTCOME, price } from '../components/weeklyLabels';
 import { fmtPct, formatThaiDate, formatThaiTime } from '../format';
 import { termLesson } from '../learn/terms';
+import { markPlanSeen } from '../learn/today';
 
 /** จันทร์–ศุกร์ของสัปดาห์ ISO เช่น 28 ธ.ค. – 1 ม.ค. */
 function weekRange(week: string): string {
@@ -82,6 +83,10 @@ export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
 
   const plan = detail?.week === current ? detail.plan : null;
   const review = detail?.week === current ? detail.review : null;
+  // เปิดแผนของสัปดาห์นี้แล้ว → หน้า "วันนี้" ไม่ต้องชวนอีก
+  useEffect(() => {
+    if (plan && current === info?.target) markPlanSeen(current!);
+  }, [plan, current, info?.target]);
   const status = detail?.week === current ? detail.status : null;
   const canGenerate = detail?.week === current && detail.canGenerate;
   const missing = Object.entries(status?.skipped ?? {});
