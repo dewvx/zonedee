@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { JournalStore } from '../src/journal';
 import { CandleStore } from '../src/store';
+import { listen } from './listen';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -24,9 +25,7 @@ beforeEach(async () => {
   journal = new JournalStore(':memory:', join(dir, 'img'));
   store = new CandleStore(':memory:');
   const app = createApp({ store, runFetch: async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 }), journal });
-  server = await new Promise<Server>((r) => {
-    const s = app.listen(0, () => r(s));
-  });
+  server = await listen(app);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 

@@ -11,6 +11,7 @@ import { JournalStore, type JournalEntry } from '../src/journal';
 import { createPracticeService, type PracticeResult, type PracticeRound } from '../src/practice';
 import { CandleStore } from '../src/store';
 import { findSymbol } from '../src/symbols';
+import { listen } from './listen';
 
 const H = 3_600_000;
 const END = Date.UTC(2026, 11, 25);
@@ -50,9 +51,7 @@ beforeEach(async () => {
   seed('XAUUSD', 'H1', 24 * 1100, 3000, 2);
   const practice = createPracticeService({ store, journal, findSymbol, now: () => END + H, random: createRng(5) });
   const app = createApp({ store, runFetch: async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 }), journal, practice });
-  server = await new Promise<Server>((r) => {
-    const s = app.listen(0, () => r(s));
-  });
+  server = await listen(app);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 });
 afterEach(async () => {
