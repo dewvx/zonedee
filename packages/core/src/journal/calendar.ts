@@ -5,6 +5,8 @@
 
 export interface TradeCalendarItem {
   id: number;
+  /** วันที่ใช้วางในปฏิทิน (ไม้ฝึก = วันที่ฝึก) ไม่ใส่ = entryTime */
+  calendarTime?: number;
   entryTime: number | null;
   createdAt: number;
   status: string;
@@ -129,7 +131,7 @@ export function buildMonthCalendar<T extends TradeCalendarItem>(
   // 1. จัดกลุ่มไม้ตามวันเวลาไทย
   const tradesByDate = new Map<string, T[]>();
   for (const t of trades) {
-    const key = getThaiDateKey(t.entryTime ?? t.createdAt);
+    const key = getThaiDateKey(t.calendarTime ?? t.entryTime ?? t.createdAt);
     const arr = tradesByDate.get(key) ?? [];
     arr.push(t);
     tradesByDate.set(key, arr);
@@ -263,7 +265,7 @@ export function buildMonthCalendar<T extends TradeCalendarItem>(
       month,
       totalTrades: monthTrades.length,
       closedTrades: closedMonth.length,
-      openTrades: monthTrades.filter((t) => t.status !== 'closed').length,
+      openTrades: monthTrades.filter((t) => t.status === 'open').length,
       wins: monthWins,
       losses: monthLosses,
       winRate: monthWinRate,

@@ -104,7 +104,7 @@ export function JournalCalendar({
     }
     // ถ้าไม่ได้เลือกวัน ให้แสดงไม้ทั้งหมดของเดือนที่กำลังดูอยู่
     const prefix = `${year}-${String(month).padStart(2, '0')}`;
-    return filteredEntries.filter((e) => getThaiDateKey(e.entryTime ?? e.createdAt).startsWith(prefix));
+    return filteredEntries.filter((e) => getThaiDateKey(e.calendarTime ?? e.entryTime ?? e.createdAt).startsWith(prefix));
   }, [selectedDateKey, calendar.tradesByDate, filteredEntries, year, month]);
 
   // รายละเอียดวันที่กำลังเลือก
@@ -563,12 +563,14 @@ export function JournalCalendar({
                       <div className="flex items-center gap-2">
                         <span
                           className={`badge font-bold px-2 py-0.5 ${
-                            e.direction === 'long'
-                              ? 'bg-bull/15 text-bull'
-                              : 'bg-bear/15 text-bear'
+                            e.practice?.decision === 'skip'
+                              ? 'bg-hover text-muted'
+                              : e.direction === 'long'
+                                ? 'bg-bull/15 text-bull'
+                                : 'bg-bear/15 text-bear'
                           }`}
                         >
-                          {e.direction === 'long' ? 'BUY' : 'SELL'}
+                          {e.practice?.decision === 'skip' ? 'ข้าม' : e.direction === 'long' ? 'BUY' : 'SELL'}
                         </span>
                         <span className="font-semibold text-fg">
                           {e.symbol} {e.tf ?? ''}
@@ -596,7 +598,7 @@ export function JournalCalendar({
                     <div className="text-xs text-muted space-y-0.5">
                       {e.strategy && (
                         <div className="text-fg-2 font-medium">
-                          ท่า: {strategyName(e.strategy)}
+                          {e.practice ? 'เหตุผล' : 'ท่า'}: {strategyName(e.strategy)}
                         </div>
                       )}
                       <div>

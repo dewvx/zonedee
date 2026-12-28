@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import { createLearnService, type QuestionResponse } from '../src/learn';
 import { CandleStore } from '../src/store';
 import { findSymbol } from '../src/symbols';
+import { listen } from './listen';
 
 const H = 3_600_000;
 const END = Date.UTC(2026, 11, 25);
@@ -100,9 +101,7 @@ describe('API', () => {
   beforeEach(async () => {
     fill();
     const app = createApp({ store, runFetch: async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 }), learn });
-    server = await new Promise<Server>((r) => {
-      const s = app.listen(0, () => r(s));
-    });
+    server = await listen(app);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/learn`;
   });
   afterEach(() => new Promise<void>((r) => server.close(() => r())));

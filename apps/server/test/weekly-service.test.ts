@@ -11,6 +11,7 @@ import type { Agy } from '../src/weekly/agy';
 import type { Discord } from '../src/weekly/discord';
 import { createWeeklyService } from '../src/weekly/service';
 import type { SymbolFacts } from '../src/weekly/types';
+import { listen as listenApp } from './listen';
 
 const H = 3_600_000;
 const DAY = 24 * H;
@@ -408,9 +409,7 @@ describe('API', () => {
   let base: string;
   const listen = async (weekly?: ReturnType<typeof make>) => {
     const app = createApp({ store, runFetch: async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 }), weekly });
-    server = await new Promise<Server>((r) => {
-      const s = app.listen(0, () => r(s));
-    });
+    server = await listenApp(app);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/weekly`;
   };
   afterEach(() => new Promise<void>((r) => server.close(() => r())));

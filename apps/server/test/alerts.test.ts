@@ -6,6 +6,7 @@ import { AlertStore, type AlertRule } from '../src/alerts/store';
 import { ingest } from '../src/ingest';
 import { CandleStore } from '../src/store';
 import { findSymbol } from '../src/symbols';
+import { listen } from './listen';
 
 const M = 60_000;
 const T0 = Date.UTC(2026, 9, 12); // จันทร์
@@ -206,9 +207,7 @@ describe('alerts API', () => {
     const runFetch = async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 });
     const engine = createAlertEngine({ store, alerts, line, findSymbol, runFetch });
     const app = createApp({ store, runFetch, alerts: { store: alerts, engine, line } });
-    const server = await new Promise<import('node:http').Server>((r) => {
-      const s = app.listen(0, () => r(s));
-    });
+    const server = await listen(app);
     const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
     const send = (method: string, path: string, body?: unknown) =>
       fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

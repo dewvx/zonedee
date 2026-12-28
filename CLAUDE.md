@@ -28,6 +28,7 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
   src/strategies/    ท่าเทรด — 1 ไฟล์ต่อท่า + common.ts (params ร่วม, ltfConfirm) + index.ts (STRATEGIES)
   src/mtf.ts         htfView: แท่ง TF ใหญ่ + ใช้ได้ตั้งแต่แท่ง TF เล็กไหน (กันแอบดูอนาคต)
   src/learn/         ตัวออกโจทย์และตรวจคำตอบของหน้าเรียนรู้ (เฉลยจาก detector เดิม) + ความคืบหน้า + ตัวจำลองแพ้ติดกัน
+  src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
@@ -38,6 +39,8 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/backtest-cli.ts npm run backtest (--tune, --grid)
   src/news.ts        ดึงข่าว Yahoo Finance + cache 15 นาที + สรุปด้วย Claude / Gemini AI
   src/learn.ts       หน้าเรียนรู้: สุ่มจุดในอดีตส่งให้ core ออกโจทย์ + เก็บคำตอบ (ตาราง learn_answers)
+  src/practice.ts    ฝึกเทรดเป็นขั้น: สุ่มจุด (ห้ามส่งแท่งหลังจุดหยุดก่อนยืนยัน) คิดผล แล้วบันทึกลง journal ช่อง practice
+                     ข้อหุ้นห้ามส่งชื่อหุ้นหรือวันที่จริงก่อนยืนยัน (จำไว้ในหน่วยความจำ)
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
                      chart.ts = กราฟในการ์ดแผน (แท่ง ที่มาของราคา สถานะ) อ่านอย่างเดียว
@@ -62,7 +65,7 @@ apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/App.tsx        แถบเมนูซ้าย + สลับหน้า (หน้ากราฟเปิดค้างไว้) + ปุ่มสลับธีม
   src/theme.ts       ธีมมืด/สว่าง (จำใน localStorage) + สีของกราฟ canvas
   src/learn/         เนื้อหา 17 บท (lessons/), แบบฝึก, กราฟบทเรียน, ตัวจำลอง · ห้ามถามว่าราคาจะขึ้นหรือลง
-  src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
+  src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView (สลับ PracticeView / QuickReplay), JournalView (แยกของจริงกับไม้ฝึก), AlertsView,
                      ScannerView, WatchlistView
   src/components/CandleChart.tsx  กราฟ — เวลาแสดงผลเลื่อนเป็นเวลาไทยใน toChartTime (ข้อมูลจริงยังเป็น UTC)
   src/chartTime.ts   toChartTime (เลื่อนเป็นเวลาไทยเพื่อแสดงผล) + snapTime

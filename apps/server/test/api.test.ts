@@ -9,6 +9,7 @@ import { ingest } from '../src/ingest';
 import { CandleStore } from '../src/store';
 import { findSymbol, type SymbolConfig } from '../src/symbols';
 import { NewsCache } from '../src/news';
+import { listen } from './listen';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -47,9 +48,7 @@ beforeEach(async () => {
     symbols: [gold, eur],
     news: new NewsCache(':memory:'),
   });
-  server = await new Promise<Server>((resolve) => {
-    const s = app.listen(0, () => resolve(s));
-  });
+  server = await listen(app);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 

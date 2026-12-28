@@ -11,6 +11,7 @@ import { WatchlistStore } from '../src/watchlist';
 import { EarningsCache } from '../src/earnings';
 import { AlertStore } from '../src/alerts/store';
 import { pickEarnings } from '../src/fetchers/yahoo';
+import { listen } from './listen';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -99,9 +100,7 @@ describe('user symbols + watchlist API', () => {
         return { symbol: cfg.symbol, source: 'yahoo', total: 300, errors: [], durationMs: 0 };
       },
     });
-    server = await new Promise<Server>((r) => {
-      const s = app.listen(0, () => r(s));
-    });
+    server = await listen(app);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
 

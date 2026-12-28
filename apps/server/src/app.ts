@@ -28,6 +28,7 @@ import {
 import type { ContractInfo } from './contract';
 import { JournalError, type JournalInput, type JournalStore } from './journal';
 import { LearnError, type LearnService } from './learn';
+import { PracticeError, type PracticeService } from './practice';
 import { WeeklyError, type WeeklyService } from './weekly/service';
 import { DEFAULT_LINE_PER_DAY, type AlertEngine } from './alerts/engine';
 import type { LineNotifier } from './alerts/line';
@@ -73,6 +74,8 @@ export interface AppDeps {
   weekly?: WeeklyService;
   /** หน้าเรียนรู้ */
   learn?: LearnService;
+  /** ฝึกเทรดเป็นขั้น */
+  practice?: PracticeService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -93,6 +96,7 @@ export function createApp(deps: AppDeps) {
     news,
     weekly,
     learn,
+    practice,
   } = deps;
   const app = express();
   // รูปกราฟใน journal ส่งมาเป็น data URL → เผื่อขนาดไว้
@@ -522,6 +526,24 @@ export function createApp(deps: AppDeps) {
     l.record(req.body ?? {});
     res.status(201).json(l.states());
   }));
+
+  // ── ฝึกเทรดเป็นขั้น (Phase 18) ──────────────────────────────────────────
+  const withPractice =
+    (fn: (p: PracticeService, req: express.Request, res: express.Response) => void) =>
+    (req: express.Request, res: express.Response) => {
+      if (!practice) {
+        res.status(501).json({ error: 'server นี้ไม่ได้เปิดใช้โหมดฝึก' });
+        return;
+      }
+      try {
+        fn(practice, req, res);
+      } catch (err) {
+        res.status(err instanceof PracticeError ? err.status : 500).json({ error: (err as Error).message });
+      }
+    };
+  app.get('/api/practice', withPractice((p, req, res) => res.json(p.summary(req.query.market === 'stock' ? 'stock' : 'forex'))));
+  app.get('/api/practice/round', withPractice((p, req, res) => res.json(req.query.market === 'stock' ? p.stockRound(req.query.tf) : p.round(req.query.symbol, req.query.tf))));
+  app.post('/api/practice', withPractice((p, req, res) => res.json(p.submit(req.body ?? {}))));
 
   // ── แจ้งเตือน (Phase 9) ───────────────────────────────────────────────
   const withAlerts =

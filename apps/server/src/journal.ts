@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import { rMultiple, isTimeframe, type Timeframe } from '@zonedee/core';
+import { rMultiple, isTimeframe, type PracticeRecord, type Timeframe } from '@zonedee/core';
 
 export type JournalStatus = 'plan' | 'open' | 'closed' | 'cancelled';
 
@@ -41,9 +41,11 @@ export interface JournalEntry {
   tags: string[];
   /** ชื่อไฟล์รูปใน data/journal/ */
   images: string[];
+  /** ข้อมูลไม้ฝึก (null = ของจริง) — สร้างได้จากโหมดฝึกเท่านั้น */
+  practice: PracticeRecord | null;
 }
 
-export type JournalInput = Partial<Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt' | 'r' | 'images'>>;
+export type JournalInput = Partial<Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt' | 'r' | 'images' | 'practice'>>;
 
 export class JournalError extends Error {
   constructor(
@@ -101,7 +103,8 @@ export class JournalStore {
 
   private fromRow(row: Row): JournalEntry {
     const d = JSON.parse(row.data) as Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt'>;
-    return { ...d, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at };
+    // รายการก่อนมีโหมดฝึกไม่มีช่องนี้ = ของจริง
+    return { ...d, practice: d.practice ?? null, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at };
   }
 
   list(): JournalEntry[] {
@@ -146,6 +149,7 @@ export class JournalStore {
       followedPlan: typeof m.followedPlan === 'boolean' ? m.followedPlan : null,
       tags: Array.isArray(m.tags) ? m.tags.filter((t): t is string => typeof t === 'string').map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 20) : [],
       images: base?.images ?? [],
+      practice: null,
     };
   }
 
@@ -156,10 +160,24 @@ export class JournalStore {
     return this.get(Number(res.lastInsertRowid))!;
   }
 
+  /** ไม้ฝึก: ผลมาจากตัวจำลอง ไม่ใช่ตัวเลขที่กรอก */
+  createPractice(input: JournalInput, practice: PracticeRecord): JournalEntry {
+    const data = { ...this.normalize(input), r: practice.r, practice };
+    const now = Date.now();
+    const res = this.stmtInsert.run(now, now, JSON.stringify(data));
+    return this.get(Number(res.lastInsertRowid))!;
+  }
+
+  findPractice(roundId: string): JournalEntry | null {
+    return this.list().find((e) => e.practice?.roundId === roundId) ?? null;
+  }
+
   update(id: number, input: JournalInput): JournalEntry {
     const cur = this.get(id);
     if (!cur) throw new JournalError(`ไม่เจอรายการ #${id}`, 404);
-    const data = this.normalize(input, cur);
+    // ไม้ฝึกแก้ได้แค่บทเรียน ราคาและผลล็อกไว้
+    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = cur;
+    const data = cur.practice ? { ...rest, lesson: str(input.lesson ?? cur.lesson) } : this.normalize(input, cur);
     this.stmtUpdate.run(Date.now(), JSON.stringify(data), id);
     return this.get(id)!;
   }
