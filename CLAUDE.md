@@ -27,6 +27,8 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
   src/backtest/      engine (simulate), stats, baseline (เทียบเข้าสุ่ม), run (รวมทุกอย่าง), grid-search (จูนพารามิเตอร์อัตโนมัติ)
   src/strategies/    ท่าเทรด — 1 ไฟล์ต่อท่า + common.ts (params ร่วม, ltfConfirm) + index.ts (STRATEGIES)
   src/mtf.ts         htfView: แท่ง TF ใหญ่ + ใช้ได้ตั้งแต่แท่ง TF เล็กไหน (กันแอบดูอนาคต)
+  src/learn/         ตัวออกโจทย์และตรวจคำตอบของหน้าเรียนรู้ (เฉลยจาก detector เดิม) + ความคืบหน้า + ตัวจำลองแพ้ติดกัน
+  src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
 apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
@@ -35,6 +37,7 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/backtest.ts    โหลดข้อมูลจาก SQLite + M1 แยก SL/TP + spread → รันท่า / เทียบทุกท่า / จูนพารามิเตอร์
   src/backtest-cli.ts npm run backtest (--tune, --grid)
   src/news.ts        ดึงข่าว Yahoo Finance + cache 15 นาที + สรุปด้วย Claude / Gemini AI
+  src/learn.ts       หน้าเรียนรู้: สุ่มจุดในอดีตส่งให้ core ออกโจทย์ + เก็บคำตอบ (ตาราง learn_answers)
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
   src/journal.ts     Journal (ตาราง journal + รูปใน data/journal/)
@@ -57,7 +60,8 @@ data/            ไฟล์ SQLite (ราคา, journal, แจ้งเต�
 apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/App.tsx        แถบเมนูซ้าย + สลับหน้า (หน้ากราฟเปิดค้างไว้) + ปุ่มสลับธีม
   src/theme.ts       ธีมมืด/สว่าง (จำใน localStorage) + สีของกราฟ canvas
-  src/views/         WeeklyView (แผนสัปดาห์), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
+  src/learn/         เนื้อหา 14 บท (lessons/), แบบฝึก, กราฟบทเรียน, ตัวจำลอง · ห้ามถามว่าราคาจะขึ้นหรือลง
+  src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView, JournalView, AlertsView,
                      ScannerView, WatchlistView
   src/components/CandleChart.tsx  กราฟ — เวลาแสดงผลเลื่อนเป็นเวลาไทยใน toChartTime (ข้อมูลจริงยังเป็น UTC)
   src/chartTime.ts   toChartTime (เลื่อนเป็นเวลาไทยเพื่อแสดงผล) + snapTime
@@ -69,6 +73,7 @@ apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/settings.ts    ค่าที่จำใน localStorage (try/catch เสมอ)
 docs/rules.md    สเปกกฎการเทรด (source of truth ของ detector ทุกตัว)
 docs/roadmap.md  phase และสถานะ
+docs/research/   ผลทดสอบที่ใช้อ้างอิง (มีวันที่และวิธีทดสอบกำกับ)
 docs/backlog.md  สเปกงานและฟีเจอร์ที่วางแผนทำต่อ (TASK-01 เป็นต้นไป)
 ```
 

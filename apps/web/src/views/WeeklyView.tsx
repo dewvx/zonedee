@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Timeframe } from '@zonedee/core';
+import type { LessonId, Timeframe } from '@zonedee/core';
 import {
   fetchWeekly,
   fetchWeeklyDetail,
@@ -15,6 +15,7 @@ import {
 import { Icon } from '../components/Icon';
 import { Empty, Note, PageHeader, Stat } from '../components/ui';
 import { fmtPct, formatThaiDate, formatThaiTime } from '../format';
+import { termLesson } from '../learn/terms';
 
 const OUTCOME: Record<WeeklyOutcome, { label: string; cls: string }> = {
   hit: { label: 'ถึงเป้า', cls: 'bg-ok/12 text-ok' },
@@ -35,7 +36,12 @@ function weekRange(week: string): string {
   return `${formatThaiDate(monday)} – ${formatThaiDate(monday + 4 * 86_400_000)}`;
 }
 
-export default function WeeklyView({ onOpenChart }: { onOpenChart: (symbol: string, tf: Timeframe) => void }) {
+interface Props {
+  onOpenChart: (symbol: string, tf: Timeframe) => void;
+  onOpenLesson: (lesson: LessonId) => void;
+}
+
+export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
   const [info, setInfo] = useState<WeeklyOverview | null>(null);
   const [week, setWeek] = useState<string | null>(null);
   const [detail, setDetail] = useState<WeeklyDetail | null>(null);
@@ -227,7 +233,7 @@ export default function WeeklyView({ onOpenChart }: { onOpenChart: (symbol: stri
                 </ul>
               </section>
             )}
-            {plan && plan.terms.length > 0 && <Terms terms={plan.terms} />}
+            {plan && plan.terms.length > 0 && <Terms terms={plan.terms} onOpenLesson={onOpenLesson} />}
           </div>
         </main>
       </div>
@@ -310,9 +316,10 @@ function Scenario({ s, digits }: { s: WeeklyScenario; digits: number }) {
   );
 }
 
-function Terms({ terms }: { terms: { word: string; meaning: string }[] }) {
+function Terms({ terms, onOpenLesson }: { terms: { word: string; meaning: string }[]; onOpenLesson: (lesson: LessonId) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const cur = terms.find((t) => t.word === open);
+  const lesson = cur ? termLesson(cur.word) : null;
   return (
     <section className="card p-5">
       <h2 className="mb-2 text-[13px] font-semibold text-fg">ศัพท์ในแผนนี้ — กดดูความหมาย</h2>
@@ -324,6 +331,12 @@ function Terms({ terms }: { terms: { word: string; meaning: string }[] }) {
         ))}
       </div>
       {cur && <p className="mt-3 text-[13px] leading-relaxed text-fg-2">{cur.meaning}</p>}
+      {lesson && (
+        <button className="btn btn-sm mt-3" onClick={() => onOpenLesson(lesson)}>
+          <Icon name="learn" size={14} />
+          เรียนเรื่องนี้
+        </button>
+      )}
     </section>
   );
 }

@@ -1,5 +1,8 @@
 import type {
   KeyLevels,
+  LearnQuestion,
+  LessonId,
+  LessonState,
   ScanOptions,
   StockScan,
   WatchMetrics,
@@ -515,3 +518,19 @@ export const fetchWeeklyDetail = (week: string) => request<WeeklyDetail>(`/api/w
 export const generateWeekly = () => postJson<{ started: true }>('/api/weekly/generate', {});
 export const sendWeeklyDiscord = (week: string, what: 'plan' | 'review') => postJson<{ ok: true }>(`/api/weekly/${week}/discord`, { what });
 export const setWeeklyAuto = (auto: boolean) => putJson<{ auto: boolean }>('/api/weekly/auto', { auto });
+
+// ── หน้าเรียนรู้ ───────────────────────────────────────────────────────
+
+/** โจทย์ + บอกว่าเป็นกราฟจำลองหรือไม่ */
+export type LearnQuestionResponse = LearnQuestion & { sample: boolean };
+export type { LessonState } from '@zonedee/core';
+
+export const fetchLearnStates = () => request<LessonState[]>('/api/learn');
+export const fetchLearnDaily = () => request<LessonId[]>('/api/learn/daily');
+export const fetchLearnQuestion = (lesson: LessonId, variant?: string, seed?: number) => {
+  const p = new URLSearchParams({ lesson });
+  if (variant !== undefined) p.set('variant', variant);
+  if (seed !== undefined) p.set('seed', String(seed));
+  return request<LearnQuestionResponse>(`/api/learn/question?${p}`);
+};
+export const recordLearnAnswer = (a: { lesson: LessonId; correct: boolean | null; detail: string }) => postJson<LessonState[]>('/api/learn/answers', a);

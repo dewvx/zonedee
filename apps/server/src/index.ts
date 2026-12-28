@@ -18,6 +18,7 @@ import { createScanner } from './scanner';
 import { UserSymbolStore, createSymbolRegistry } from './user-symbols';
 import { WatchlistStore } from './watchlist';
 import { usStock } from './symbols';
+import { createLearnService } from './learn';
 import { createAgy } from './weekly/agy';
 import { WEEKLY } from './weekly/config';
 import { createDiscord } from './weekly/discord';
@@ -81,6 +82,7 @@ const app = createApp({
   fundamentals,
   news,
   weekly,
+  learn: createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list }),
 });
 engine.start(30_000);
 weekly.start();

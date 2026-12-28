@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CandleStore } from '../src/store';
 import { findSymbol } from '../src/symbols';
-import { buildFacts, scoringBars } from '../src/weekly/facts';
+import { buildFacts, forexDays, scoringBars } from '../src/weekly/facts';
 import type { SymbolFacts } from '../src/weekly/types';
 import { allowedNumbers, validateSymbolPlan, validateText } from '../src/weekly/validate';
 import { addDeadline, targetWeek, weekEnd, weekKey, weekStart } from '../src/weekly/week';
@@ -120,6 +120,20 @@ describe('ข้อมูลที่ให้ agy', () => {
     store.deleteSymbol('XAUUSD');
     store.upsert('XAUUSD', 'H1', until(Date.UTC(2026, 11, 24, 5)));
     expect((buildFacts(store, gold, Date.UTC(2026, 11, 26, 2), mon) as SymbolFacts).asOf).toBe('2026-12-23');
+    store.close();
+  });
+
+  it('forex: สัปดาห์ที่ตลาดเปิดเร็ว/ปิดช้ากว่า 17:00 นิวยอร์ก 1 ชม. ไม่มีแท่งเสาร์อาทิตย์หลุดมา', () => {
+    const store = new CandleStore(':memory:');
+    const H = 3_600_000;
+    // มี.ค. 2026: อเมริกาเปลี่ยนเวลาแล้ว (ตัดวัน 21:00 UTC) แต่ตลาดเปิดอาทิตย์ 20:00 และปิดศุกร์ 22:00
+    const first = Date.UTC(2026, 2, 15, 20);
+    const bars = Array.from({ length: 5 * 24 + 2 }, (_, i) => ({ time: first + i * H, open: 100, high: i === 0 ? 150 : 101, low: i === 5 * 24 + 1 ? 50 : 99, close: 100, volume: 1 }));
+    store.upsert('EURUSD', 'H1', bars);
+    const d = forexDays(store, 'EURUSD', first + 7 * DAY, 100);
+    expect(d.map((c) => new Date(c.time).toISOString().slice(0, 10))).toEqual(['2026-03-16', '2026-03-17', '2026-03-18', '2026-03-19', '2026-03-20']);
+    expect(d[0]!.high).toBe(150);
+    expect(d.at(-1)!.low).toBe(50);
     store.close();
   });
 
