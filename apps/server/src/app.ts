@@ -541,8 +541,8 @@ export function createApp(deps: AppDeps) {
         res.status(err instanceof PracticeError ? err.status : 500).json({ error: (err as Error).message });
       }
     };
-  app.get('/api/practice', withPractice((p, _req, res) => res.json(p.summary())));
-  app.get('/api/practice/round', withPractice((p, req, res) => res.json(p.round(req.query.symbol, req.query.tf))));
+  app.get('/api/practice', withPractice((p, req, res) => res.json(p.summary(req.query.market === 'stock' ? 'stock' : 'forex'))));
+  app.get('/api/practice/round', withPractice((p, req, res) => res.json(req.query.market === 'stock' ? p.stockRound(req.query.tf) : p.round(req.query.symbol, req.query.tf))));
   app.post('/api/practice', withPractice((p, req, res) => res.json(p.submit(req.body ?? {}))));
 
   // ── แจ้งเตือน (Phase 9) ───────────────────────────────────────────────

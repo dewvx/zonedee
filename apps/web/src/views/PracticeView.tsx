@@ -3,19 +3,25 @@ import type { SeriesMarker, Time } from 'lightweight-charts';
 import {
   PRACTICE,
   PRACTICE_REASONS,
+  PRACTICE_STOCK,
   atr,
   calcPosition,
   keyLevels,
+  stockFee,
+  stockSize,
   type Candle,
   type LessonId,
   type PracticeDecision,
+  type PracticeMarket,
   type PracticeSummary,
+  type StockTimeframe,
   type Timeframe,
 } from '@zonedee/core';
 import {
   fetchLearnStates,
   fetchPracticeRound,
   fetchPracticeSummary,
+  fetchStockRound,
   submitPractice,
   updateJournal,
   type JournalEntry,
@@ -25,24 +31,30 @@ import { snapTime, toChartTime } from '../chartTime';
 import { CandleChart, type ChartPriceLine } from '../components/CandleChart';
 import { Icon } from '../components/Icon';
 import type { OverlayItem } from '../components/OverlayPrimitive';
-import { DECISION_TH, PracticeOutcome } from '../components/PracticeEntry';
+import { PracticeOutcome, decisionText } from '../components/PracticeEntry';
 import { Empty, Field, Note, Section, SidePanel, Stat } from '../components/ui';
-import { fmtPct, fmtR, formatThaiTime } from '../format';
+import { fmtPct, fmtR, formatThaiDate, formatThaiTime } from '../format';
 import { TONE } from '../learn/LessonChart';
 import { LESSONS } from '../learn/lessons';
 
 interface Settings {
+  market: PracticeMarket;
+  stockTf: StockTimeframe;
+  stockBalance: number;
   symbol: string;
   tf: Timeframe;
   balance: number;
   levels: boolean;
 }
 const KEY = 'zonedee:practice';
-const DEFAULT: Settings = { symbol: 'XAUUSD', tf: PRACTICE.defaultTf, balance: PRACTICE.balance, levels: false };
+const DEFAULT: Settings = { market: 'forex', stockTf: PRACTICE_STOCK.defaultTf, stockBalance: PRACTICE_STOCK.balance, symbol: 'XAUUSD', tf: PRACTICE.defaultTf, balance: PRACTICE.balance, levels: false };
 function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return {
+      market: s.market === 'stock' ? 'stock' : 'forex',
+      stockTf: PRACTICE_STOCK.timeframes.includes(s.stockTf as StockTimeframe) ? s.stockTf! : DEFAULT.stockTf,
+      stockBalance: typeof s.stockBalance === 'number' && s.stockBalance > 0 ? s.stockBalance : DEFAULT.stockBalance,
       symbol: PRACTICE.symbols.includes(s.symbol ?? '') ? s.symbol! : DEFAULT.symbol,
       tf: PRACTICE.timeframes.includes(s.tf as Timeframe) ? s.tf! : DEFAULT.tf,
       balance: typeof s.balance === 'number' && s.balance > 0 ? s.balance : DEFAULT.balance,
@@ -55,6 +67,8 @@ function loadSettings(): Settings {
 
 /** บทที่ใช้ตรงๆ ใน 4 ขั้น */
 const BASICS: LessonId[] = ['candle', 'trend', 'zones', 'r', 'size'];
+const TF_TH: Record<StockTimeframe, string> = { D1: 'รายวัน', W1: 'รายสัปดาห์' };
+const usd = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: v < 100 ? 2 : 0 })}`;
 const lessonTitle = (id: LessonId) => LESSONS.find((l) => l.id === id)?.title ?? id;
 const NO_EMA: { period: number; color: string }[] = [];
 /** ที่ว่างด้านขวาให้ราคาเดินต่อ */
@@ -91,8 +105,20 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
   const [summary, setSummary] = useState<PracticeSummary | null>(null);
   const [missing, setMissing] = useState<LessonId[]>([]);
 
+  const [revealed, setRevealed] = useState<{ symbol: string; name: string } | null>(null);
+
+  // คะแนนแยกตามตลาด
   useEffect(() => {
-    fetchPracticeSummary().then(setSummary).catch((e: Error) => setError(e.message));
+    let cancelled = false;
+    setSummary(null);
+    fetchPracticeSummary(settings.market)
+      .then((s) => !cancelled && setSummary(s))
+      .catch((e: Error) => !cancelled && setError(e.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.market]);
+  useEffect(() => {
     fetchLearnStates()
       .then((s) => setMissing(BASICS.filter((id) => s.find((x) => x.lesson === id)?.state === 'new')))
       .catch(() => undefined);
@@ -105,8 +131,9 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
     setError(null);
     setHint(null);
     try {
-      const r = await fetchPracticeRound(settings.symbol, settings.tf);
+      const r = settings.market === 'stock' ? await fetchStockRound(settings.stockTf) : await fetchPracticeRound(settings.symbol, settings.tf);
       setQ(r);
+      setRevealed(null);
       setDecision(null);
       setReasons([]);
       setNote('');
@@ -125,6 +152,8 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
   };
 
   const planning = phase === 'plan';
+  const stock = q?.market === 'stock';
+  const balance = stock ? settings.stockBalance : settings.balance;
   const digits = q?.digits ?? 2;
   const point = 10 ** -digits;
   const f = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -140,9 +169,10 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
   const step = !decision ? 1 : !reasonOk ? 2 : decision === 'skip' ? 2 : !slOk ? 3 : 4;
 
   const size = useMemo(
-    () => (q && slOk ? calcPosition({ spec: q.spec, balance: settings.balance, riskPct: PRACTICE.riskPct, entry: price, sl: sl!, spreadPoints: q.spreadPoints }) : null),
-    [q, slOk, sl, price, settings.balance],
+    () => (q?.market === 'forex' && slOk ? calcPosition({ spec: q.spec, balance, riskPct: PRACTICE.riskPct, entry: price, sl: sl!, spreadPoints: q.spreadPoints }) : null),
+    [q, slOk, sl, price, balance],
   );
+  const shares = stock && slOk ? stockSize(balance, price, sl!) : null;
 
   const choose = (d: PracticeDecision) => {
     if (!planning || d === decision) return;
@@ -184,7 +214,12 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
     setPhase('saving');
     setError(null);
     try {
-      const r = await submitPractice({ id: q.id, decision, reasons, note, sl, tp, balance: settings.balance });
+      const r = await submitPractice({ id: q.id, decision, reasons, note, sl, tp, balance });
+      // เฉลยหุ้น: เปลี่ยนวันที่สมมติเป็นวันที่จริง (จำนวนแท่งเท่าเดิม กราฟจึงไม่ขยับ)
+      if (r.reveal) {
+        setQ({ ...q, candles: r.reveal.candles });
+        setRevealed(r.reveal);
+      }
       setEntry(r.entry);
       setFuture(r.future);
       setSummary(r.summary);
@@ -252,10 +287,72 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
     }
   };
 
-  const spreadShare = q && slOk ? (q.spreadPoints * point) / (Math.abs(price - sl!) + q.spreadPoints * point) : 0;
+  const spread = q?.market === 'forex' ? q.spreadPoints * point : 0;
+  const costShare = !slOk ? 0 : stock ? stockFee(price, sl!) / (price - sl!) : spread / (Math.abs(price - sl!) + spread);
   const slAtr = a && slOk ? Math.abs(price - sl!) / a : null;
   const list = PRACTICE_REASONS[decision === 'skip' ? 'skip' : 'enter'];
+  // เฉลยแล้วบอกชื่อ ก่อนนั้นเป็นหุ้นปริศนา
+  const name = !q ? '' : q.market === 'forex' ? q.symbol : (revealed?.symbol ?? 'หุ้นปริศนา');
   const busy = phase === 'loading' || phase === 'saving' || phase === 'reveal';
+
+  const balanceKey = settings.market === 'stock' ? 'stockBalance' : 'balance';
+  const balanceField = (
+    <Field label="ทุนฝึก (ดอลลาร์)">
+      <input
+        type="number"
+        min={1}
+        className="field tabular-nums"
+        value={settings[balanceKey]}
+        onChange={(e) => e.target.valueAsNumber > 0 && change({ [balanceKey]: e.target.valueAsNumber })}
+      />
+    </Field>
+  );
+  const setup = (
+    <Section title={phase === 'done' ? 'ข้อต่อไปฝึกกับอะไร' : 'ฝึกกับอะไร'}>
+      <div className="seg flex w-full" role="group" aria-label="ตลาด">
+        {(['forex', 'stock'] as const).map((m) => (
+          <button key={m} type="button" className="flex-1" aria-pressed={settings.market === m} onClick={() => change({ market: m })}>
+            {m === 'forex' ? 'ทอง/ค่าเงิน' : 'หุ้น'}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {settings.market === 'forex' && (
+          <Field label="ตัวที่เทรด">
+            <select className="field" value={settings.symbol} onChange={(e) => change({ symbol: e.target.value })}>
+              {PRACTICE.symbols.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="กรอบเวลา">
+          {settings.market === 'forex' ? (
+            <select className="field" value={settings.tf} onChange={(e) => change({ tf: e.target.value as Timeframe })}>
+              {PRACTICE.timeframes.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          ) : (
+            <select className="field" value={settings.stockTf} onChange={(e) => change({ stockTf: e.target.value as StockTimeframe })}>
+              {PRACTICE_STOCK.timeframes.map((t) => (
+                <option key={t} value={t}>
+                  {TF_TH[t]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {settings.market === 'stock' && balanceField}
+      </div>
+      {settings.market === 'forex' && balanceField}
+      <p className="text-xs leading-relaxed text-faint">
+        {settings.market === 'forex'
+          ? `ใส่ทุนที่คิดจะใช้จริง จะได้เห็นว่าเปิดไม้ได้ใหญ่แค่ไหนถ้าเสี่ยง ${PRACTICE.riskPct}% ต่อไม้`
+          : 'แอปสุ่มหุ้นอเมริกาให้และซ่อนชื่อไว้ จะได้ตัดสินจากกราฟ ไม่ใช่จากที่จำได้ว่าตัวไหนขึ้น คิดค่าธรรมเนียมแบบ Dime'}
+      </p>
+    </Section>
+  );
 
   return (
     <div className="flex h-full min-w-0">
@@ -265,7 +362,7 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
           phase === 'plan' || phase === 'saving' ? (
             <>
               <button className="btn btn-primary w-full" disabled={!ready || busy} onClick={() => void submit()}>
-                {phase === 'saving' ? 'กำลังคิดผล…' : decision === 'skip' ? 'ยืนยันว่าไม่เทรด' : 'ยืนยันไม้'}
+                {phase === 'saving' ? 'กำลังคิดผล…' : decision === 'skip' ? `ยืนยันว่า${decisionText('skip', stock ? 'stock' : 'forex')}` : 'ยืนยันไม้'}
               </button>
               <p className="text-xs text-faint">ยืนยันแล้วแก้ไม่ได้ ราคาจะเดินต่อให้ดู</p>
             </>
@@ -300,51 +397,24 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
                 </span>
               </div>
             )}
-            <Section title="ฝึกกับอะไร">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="ตัวที่เทรด">
-                  <select className="field" value={settings.symbol} onChange={(e) => change({ symbol: e.target.value })}>
-                    {PRACTICE.symbols.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="กรอบเวลา">
-                  <select className="field" value={settings.tf} onChange={(e) => change({ tf: e.target.value as Timeframe })}>
-                    {PRACTICE.timeframes.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-              <Field label="ทุนฝึก (ดอลลาร์)">
-                <input
-                  type="number"
-                  min={1}
-                  className="field tabular-nums"
-                  value={settings.balance}
-                  onChange={(e) => e.target.valueAsNumber > 0 && change({ balance: e.target.valueAsNumber })}
-                />
-              </Field>
-              <p className="text-xs leading-relaxed text-faint">ใส่ทุนที่คิดจะใช้จริง จะได้เห็นว่าเปิดไม้ได้ใหญ่แค่ไหนถ้าเสี่ยง {PRACTICE.riskPct}% ต่อไม้</p>
-            </Section>
+            {setup}
           </>
         )}
 
         {q && (phase === 'plan' || phase === 'saving') && (
           <ol className="space-y-5" aria-label={`ขั้น ${step} จาก 4`}>
             <Step n={1} title="ตัดสินใจ" active={step === 1}>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['long', 'short', 'skip'] as const).map((d) => (
+              <div className={`grid gap-1.5 ${stock ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {(stock ? (['long', 'skip'] as const) : (['long', 'short', 'skip'] as const)).map((d) => (
                   <button key={d} className={`btn justify-center ${decision === d ? 'btn-primary' : ''}`} aria-pressed={decision === d} onClick={() => choose(d)}>
-                    {DECISION_TH[d]}
+                    {decisionText(d, stock ? 'stock' : 'forex')}
                   </button>
                 ))}
               </div>
-              {!decision && <p className="text-xs text-faint">อ่านไม่ออกก็เลือก "ไม่เทรด" ได้เสมอ</p>}
+              {!decision && <p className="text-xs text-faint">อ่านไม่ออกก็เลือก "{decisionText('skip', stock ? 'stock' : 'forex')}" ได้เสมอ</p>}
             </Step>
             {decision && (
-              <Step n={2} title={decision === 'skip' ? 'ทำไมถึงไม่เทรด' : 'เข้าเพราะอะไร'} active={step === 2}>
+              <Step n={2} title={decision === 'skip' ? `ทำไมถึง${decisionText('skip', stock ? 'stock' : 'forex')}` : 'เข้าเพราะอะไร'} active={step === 2}>
                 <div className="flex flex-wrap gap-1.5">
                   {list.map((r) => (
                     <button key={r.id} className="chip" aria-pressed={reasons.includes(r.id)} onClick={() => setReasons((x) => (x.includes(r.id) ? x.filter((y) => y !== r.id) : [...x, r.id]))}>
@@ -374,13 +444,14 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
                     <>
                       {slAtr !== null && `ห่าง ${slAtr.toFixed(1)} เท่าของการแกว่งปกติ (ATR)`}
                       {slAtr !== null && slAtr < PRACTICE.narrowSlAtr && <span className="text-warn"> แคบมาก โดนได้ง่ายแม้คิดถูกทาง</span>}
-                      {` · spread กิน ${fmtPct(spreadShare)} ของระยะ`}
-                      {spreadShare > PRACTICE.highCost && <span className="text-warn"> สูงไป</span>}
+                      {` · ${stock ? 'ค่าธรรมเนียม' : 'spread '}กิน ${fmtPct(costShare)} ของระยะ`}
+                      {costShare > PRACTICE.highCost && <span className="text-warn"> สูงไป{stock && ' หุ้นที่แกว่งน้อยต้องวางให้ไกลขึ้น หรือใช้กราฟรายสัปดาห์'}</span>}
                     </>
                   ) : (
                     `คลิกบนกราฟตรงราคาที่ถ้าไปถึง แปลว่าคุณคิดผิด (${decision === 'long' ? 'ใต้' : 'เหนือ'} ${f(price)})`
                   )}
                 </p>
+                {stock && <p className="text-xs leading-relaxed text-faint">ของจริง เช็กก่อนว่าแอปที่ใช้ตั้งขายอัตโนมัติที่ราคานี้ได้ไหม ถ้าไม่ได้ต้องเฝ้าขายเอง</p>}
               </Step>
             )}
             {trading && slOk && (
@@ -389,15 +460,25 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
                 <p className="text-xs leading-relaxed text-muted">
                   {tpOk ? `ถ้าถึงเป้าได้ ${(Math.abs(tp! - price) / Math.abs(price - sl!)).toFixed(1)} ส่วน ถ้าผิดเสีย 1 ส่วน` : 'คลิกบนกราฟตรงราคาที่หวังว่าจะไปถึง'}
                 </p>
+                {shares && (
+                  <p className="rounded-lg border border-line bg-field px-3 py-2 text-xs leading-relaxed text-fg-2">
+                    ซื้อ <span className="font-medium text-fg">{usd(shares.cash)}</span> จากทุน {usd(balance)} ได้ {shares.shares.toLocaleString('en-US', { maximumFractionDigits: 2 })} หุ้น ถ้าผิดเสียราว {usd(shares.risk)} รวมค่าธรรมเนียม
+                    {shares.capped && (
+                      <span className="mt-1 block text-warn">
+                        จุดผิดทางใกล้มาก ทุนไม่พอซื้อให้เสี่ยงครบ {PRACTICE.riskPct}% จึงซื้อเท่าที่มี เสี่ยงจริง {shares.riskPct.toFixed(2)}%
+                      </span>
+                    )}
+                  </p>
+                )}
                 {size?.valid && (
                   <p className="rounded-lg border border-line bg-field px-3 py-2 text-xs leading-relaxed text-fg-2">
                     {size.lots > 0 ? (
                       <>
-                        ทุน ${settings.balance.toLocaleString('en-US')} เสี่ยง {PRACTICE.riskPct}% เปิดได้ <span className="font-medium text-fg">{size.lots} lot</span> ถ้าผิดเสียราว ${size.actualRisk.toFixed(0)}
+                        ทุน ${balance.toLocaleString('en-US')} เสี่ยง {PRACTICE.riskPct}% เปิดได้ <span className="font-medium text-fg">{size.lots} lot</span> ถ้าผิดเสียราว ${size.actualRisk.toFixed(0)}
                       </>
                     ) : (
                       <span className="text-warn">
-                        ทุน ${settings.balance.toLocaleString('en-US')} เปิดไม้เล็กสุดก็เสี่ยงเกิน {PRACTICE.riskPct}% แล้ว ของจริงต้องข้ามไม้นี้ (ต้องมีราว ${Math.ceil((size.minLotRisk * 100) / PRACTICE.riskPct).toLocaleString('en-US')}) แต่ฝึกต่อได้
+                        ทุน ${balance.toLocaleString('en-US')} เปิดไม้เล็กสุดก็เสี่ยงเกิน {PRACTICE.riskPct}% แล้ว ของจริงต้องข้ามไม้นี้ (ต้องมีราว ${Math.ceil((size.minLotRisk * 100) / PRACTICE.riskPct).toLocaleString('en-US')}) แต่ฝึกต่อได้
                       </span>
                     )}
                   </p>
@@ -410,6 +491,11 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
 
         {phase === 'done' && entry?.practice && (
           <div className="space-y-4">
+            {revealed && last && (
+              <p className="rounded-lg border border-line bg-field px-3 py-2 text-[13px] leading-relaxed text-fg-2">
+                เฉลย: <span className="font-semibold text-fg">{revealed.symbol}</span>{revealed.name !== revealed.symbol && ` ${revealed.name}`} หยุดที่ {formatThaiDate(last.time)}
+              </p>
+            )}
             <PracticeOutcome practice={entry.practice} />
             <label className="block">
               <span className="label">ได้เรียนอะไร (ไม่บังคับ)</span>
@@ -423,7 +509,8 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
           </div>
         )}
 
-        {summary && !planning && phase !== 'saving' && phase !== 'reveal' && <Score s={summary} onOpenJournal={onOpenJournal} />}
+        {phase === 'done' && setup}
+        {summary && !planning && phase !== 'saving' && phase !== 'reveal' && <Score s={summary} market={settings.market} onOpenJournal={onOpenJournal} />}
       </SidePanel>
 
       <main className="relative flex min-w-0 flex-1 flex-col">
@@ -431,10 +518,11 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
           {q && last ? (
             <>
               <span className="text-[15px] font-semibold text-fg">
-                {q.symbol} <span className="font-normal text-muted">{q.tf}</span>
+                {name} <span className="font-normal text-muted">{q.market === 'stock' ? TF_TH[q.tf] : q.tf}</span>
               </span>
               <span className="text-xs tabular-nums text-muted">
-                หยุดที่ {f(price)} · {formatThaiTime(last.time)}
+                หยุดที่ {f(price)}
+                {q.market === 'forex' ? ` · ${formatThaiTime(last.time)}` : revealed ? ` · ${formatThaiDate(last.time)}` : ' · ซ่อนชื่อและวันที่จนกว่าจะยืนยัน'}
               </span>
               <button className="chip ml-auto" aria-pressed={settings.levels} onClick={() => change({ levels: !settings.levels })}>
                 แนวรับแนวต้าน
@@ -458,6 +546,7 @@ export default function PracticeView({ modeSwitch, onOpenLesson, onOpenJournal }
               focus={focus}
               appendOnly
               lastPrice={false}
+              hideTime={stock && !revealed}
               onChartClick={onChartClick}
               onLineDrag={onLineDrag}
             />
@@ -491,8 +580,9 @@ function PriceInput({ label, value, digits, active, onPick, onChange }: { label:
   const commit = () => {
     const v = text.trim() === '' ? null : Number(text.replace(/,/g, ''));
     if (v === value) return;
-    if (v !== null && !Number.isFinite(v)) return setText(value === null ? '' : value.toFixed(digits));
-    onChange(v);
+    // ราคาที่ใช้ไม่ได้จะถูกปฏิเสธ ช่องจึงกลับไปแสดงค่าจริงก่อนเสมอ
+    setText(value === null ? '' : value.toFixed(digits));
+    if (v === null || Number.isFinite(v)) onChange(v);
   };
   return (
     <input
@@ -509,24 +599,27 @@ function PriceInput({ label, value, digits, active, onPick, onChange }: { label:
   );
 }
 
-function Score({ s, onOpenJournal }: { s: PracticeSummary; onOpenJournal: () => void }) {
+function Score({ s, market, onOpenJournal }: { s: PracticeSummary; market: PracticeMarket; onOpenJournal: () => void }) {
   if (s.count === 0 && s.skipped === 0) return null;
+  const stock = market === 'stock';
+  const rival = stock ? 'การซื้อมั่ว' : 'การโยนเหรียญ';
   const lo = s.avgR !== null && s.margin !== null ? s.avgR - s.margin : null;
   const hi = s.avgR !== null && s.margin !== null ? s.avgR + s.margin : null;
   const same = lo !== null && hi !== null && s.coinR !== null && s.coinR >= lo && s.coinR <= hi;
   return (
-    <Section title="ผลรวมที่ฝึกมา">
+    <Section title={stock ? 'ผลรวมที่ฝึกหุ้นมา' : 'ผลรวมที่ฝึกมา'}>
       <div className="grid grid-cols-2 gap-3">
-        <Stat label="ไม้ / ไม่เทรด" value={`${s.count} / ${s.skipped}`} />
+        <Stat label={stock ? 'ไม้ / ไม่ซื้อ' : 'ไม้ / ไม่เทรด'} value={`${s.count} / ${s.skipped}`} />
         <Stat label="เฉลี่ยต่อไม้" value={s.avgR === null ? '-' : fmtR(s.avgR)} sub={s.avgCostR === null ? undefined : `ต้นทุน ${s.avgCostR.toFixed(2)}R`} />
-        {s.stage !== 'few' && <Stat label="ถ้าโยนเหรียญ" value={s.coinR === null ? '-' : fmtR(s.coinR)} sub="จุดเดียวกัน ระยะเท่ากัน" />}
+        {s.stage !== 'few' && <Stat label={stock ? 'ถ้าซื้อมั่ว' : 'ถ้าโยนเหรียญ'} value={s.coinR === null ? '-' : fmtR(s.coinR)} sub={stock ? 'หุ้นตัวเดียวกัน ระยะเท่ากัน' : 'จุดเดียวกัน ระยะเท่ากัน'} />}
         {s.stage !== 'few' && <Stat label="ชนะ" value={fmtPct(s.wins / s.count)} />}
       </div>
       <p className="text-xs leading-relaxed text-muted">
         {s.stage === 'few' && `ยังน้อย (${s.count} จาก ${PRACTICE.someTrades} ไม้) ตอนนี้ดูแค่ว่าทำครบทุกขั้นไหม`}
         {s.stage === 'some' && `เริ่มเห็นนิสัย แต่ยังบอกฝีมือไม่ได้ ต้องราว ${PRACTICE.enoughTrades} ไม้`}
-        {s.stage === 'enough' && lo !== null && hi !== null && `ค่าเฉลี่ยจริงน่าจะอยู่ระหว่าง ${fmtR(lo)} ถึง ${fmtR(hi)} ${same ? 'ยังไม่ต่างจากการโยนเหรียญชัดเจน' : 'ต่างจากการโยนเหรียญแล้ว'}`}
+        {s.stage === 'enough' && lo !== null && hi !== null && `ค่าเฉลี่ยจริงน่าจะอยู่ระหว่าง ${fmtR(lo)} ถึง ${fmtR(hi)} ${same ? `ยังไม่ต่างจาก${rival}ชัดเจน` : `ต่างจาก${rival}แล้ว`}`}
       </p>
+      {stock && <p className="text-xs leading-relaxed text-faint">หุ้นที่ใช้ฝึกคือตัวที่โตมาแล้ว ของจริงไม่รู้ล่วงหน้าว่าตัวไหนจะโต</p>}
       <button className="btn btn-sm w-full" onClick={onOpenJournal}>
         <Icon name="journal" size={14} />
         ดูไม้ฝึกใน Journal

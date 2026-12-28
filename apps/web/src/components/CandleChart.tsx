@@ -70,6 +70,8 @@ interface Props {
   wheel?: boolean;
   /** false = ไม่แสดงเส้นและป้ายราคาปิดล่าสุดบนแกน (กันสับสนกับเส้นที่วาดเอง) */
   lastPrice?: boolean;
+  /** true = ไม่บอกวันที่บนแกนเวลา (ฝึกหุ้นที่ยังไม่เฉลย) */
+  hideTime?: boolean;
   curves?: ChartCurve[];
   pane?: ChartPane | null;
   /** รับ handle ไว้สั่งถ่ายรูปกราฟ (journal) */
@@ -139,6 +141,7 @@ export function CandleChart({
   fitPrices,
   wheel = true,
   lastPrice = true,
+  hideTime = false,
   curves,
   pane,
   apiRef,
@@ -167,6 +170,8 @@ export function CandleChart({
   const pal = CHART_PALETTE[theme];
   const palRef = useRef<ChartPalette>(pal);
   palRef.current = pal;
+  const hideTimeRef = useRef(hideTime);
+  hideTimeRef.current = hideTime;
 
   // สร้างกราฟครั้งเดียว
   useEffect(() => {
@@ -178,7 +183,7 @@ export function CandleChart({
       ...(wheel ? {} : { handleScroll: { mouseWheel: false }, handleScale: { mouseWheel: false } }),
       ...chartColors(palRef.current),
       layout: { ...chartColors(palRef.current).layout, fontFamily: FONT, fontSize: 11 },
-      timeScale: { borderColor: palRef.current.border, timeVisible: true, secondsVisible: false, rightOffset: 6 },
+      timeScale: { borderColor: palRef.current.border, timeVisible: true, secondsVisible: false, rightOffset: 6, tickMarkFormatter: () => (hideTimeRef.current ? '' : null) },
       localization: {
         // เวลาถูกเลื่อนเป็นเวลาไทยแล้วใน toChartTime → format แบบ UTC ห้ามเลื่อนซ้ำ
         timeFormatter: (t: number) =>
@@ -308,6 +313,11 @@ export function CandleChart({
     candleSeriesRef.current?.applyOptions(candleColors(pal));
     overlayRef.current?.setLabelBg(pal.labelBg);
   }, [pal]);
+
+  // ซ่อน/แสดงวันที่ (ต้องอยู่ก่อนการตั้งข้อมูล เพื่อให้ป้ายบนแกนคิดใหม่)
+  useEffect(() => {
+    chartRef.current?.applyOptions({ crosshair: { vertLine: { labelVisible: !hideTime } } });
+  }, [hideTime]);
 
   // อัปเดตแท่งเทียน + EMA
   useEffect(() => {

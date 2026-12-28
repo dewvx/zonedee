@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { PRACTICE, PRACTICE_REASONS, type LessonId, type PracticeRecord } from '@zonedee/core';
+import { PRACTICE, PRACTICE_REASONS, practiceMarket, type LessonId, type PracticeDecision, type PracticeMarket, type PracticeRecord } from '@zonedee/core';
 import type { JournalEntry } from '../api';
 import { fmtR, formatThaiTime } from '../format';
 import { Icon } from './Icon';
 
 const TREND_TH = { up: 'ขาขึ้น', down: 'ขาลง', side: 'ไม่มีทิศ' } as const;
-const EXIT_TH = { tp: 'ถึงเป้า', sl: 'โดนจุดผิดทาง', time: 'หมดเวลา', eod: `ยังไม่จบใน ${PRACTICE.futureBars} แท่ง` } as const;
+const EXIT_TH = { tp: 'ถึงเป้า', sl: 'โดนจุดผิดทาง', time: 'หมดเวลา', eod: 'ครบเวลาที่ให้ถือแล้วยังไม่จบ' } as const;
 
-export const DECISION_TH = { long: 'ซื้อ', short: 'ขาย', skip: 'ไม่เทรด' } as const;
+const DECISION_TH = { long: 'ซื้อ', short: 'ขาย', skip: 'ไม่เทรด' } as const;
+export const decisionText = (d: PracticeDecision, market: PracticeMarket) => (d === 'skip' && market === 'stock' ? 'ไม่ซื้อ' : DECISION_TH[d]);
+
+/** ขายได้แย่กว่าจุดผิดทาง เพราะราคาเปิดกระโดดข้าม (ก่อนหักต้นทุนเสียเกิน 1R) */
+const GAP_R = -1.02;
 
 function trendText(p: PracticeRecord): string {
   const t = p.facts?.trend ?? null;
@@ -18,7 +22,7 @@ function trendText(p: PracticeRecord): string {
 
 /** ผลและข้อเท็จจริงของไม้ฝึก — เล่าอย่างเดียว ไม่ตัดสินว่าถูกหรือผิด */
 export function PracticeOutcome({ practice: p }: { practice: PracticeRecord }) {
-  if (p.decision === 'skip') return <p className="text-[13px] text-fg-2">ข้อนี้คุณเลือกไม่เทรด แอปเก็บเหตุผลไว้ให้ และไม่นับเป็นไม้</p>;
+  if (p.decision === 'skip') return <p className="text-[13px] text-fg-2">ข้อนี้คุณเลือก{decisionText('skip', practiceMarket(p))} แอปเก็บเหตุผลไว้ให้ และไม่นับเป็นไม้</p>;
   if (p.r === null) return <p className="text-[13px] text-fg-2">ราคาเปิดแท่งถัดไปกระโดดข้ามเส้นที่วางไว้ จึงไม่ได้เข้า และไม่นับเป็นไม้</p>;
   const slAtr = p.facts?.slAtr ?? null;
   return (
@@ -30,6 +34,7 @@ export function PracticeOutcome({ practice: p }: { practice: PracticeRecord }) {
       </div>
       <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-fg-2">
         <li>{trendText(p)}</li>
+        {p.exitReason === 'sl' && p.r + (p.costR ?? 0) < GAP_R && <li>ราคาเปิดกระโดดข้ามจุดผิดทาง จึงขายได้แย่กว่าที่วางไว้และเสียเกิน 1R ของจริงก็เกิดแบบนี้ได้</li>}
         {slAtr !== null && (
           <li>
             จุดผิดทางห่าง {slAtr.toFixed(1)} เท่าของการแกว่งปกติ (ATR)
@@ -73,7 +78,7 @@ export function PracticeEntry({
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold text-fg">
-          {entry.symbol} {entry.tf} — {DECISION_TH[p.decision]}
+          {entry.symbol} {entry.tf} — {decisionText(p.decision, practiceMarket(p))}
         </h2>
         <span className="badge bg-accent/15 text-accent">ไม้ฝึก</span>
         <span className="text-xs text-faint">ฝึกเมื่อ {formatThaiTime(entry.createdAt)}</span>

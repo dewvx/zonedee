@@ -85,7 +85,7 @@ const app = createApp({
   news,
   weekly,
   learn: createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list }),
-  practice: createPracticeService({ store, journal, findSymbol: registry.find }),
+  practice: createPracticeService({ store, journal, findSymbol: registry.find, listSymbols: registry.list }),
 });
 engine.start(30_000);
 weekly.start();

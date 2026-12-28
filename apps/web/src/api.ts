@@ -11,6 +11,7 @@ import type {
   ContractSpec,
   D1Cutoff,
   PracticeDecision,
+  PracticeMarket,
   PracticeRecord,
   PracticeSummary,
   DetectorConfig,
@@ -19,6 +20,7 @@ import type {
   ParamSpec,
   ParamValue,
   Stats,
+  StockTimeframe,
   Timeframe,
   FundamentalData,
   StockSummaryResult,
@@ -297,14 +299,30 @@ export type JournalInput = Partial<Omit<JournalEntry, 'id' | 'createdAt' | 'upda
 
 // ── ฝึกเทรดเป็นขั้น ────────────────────────────────────────────────────
 
-export interface PracticeRound {
+export interface ForexRound {
   id: string;
+  market: 'forex';
   symbol: string;
   tf: Timeframe;
   digits: number;
   candles: Candle[];
   spec: ContractSpec;
   spreadPoints: number;
+}
+/** ข้อหุ้น: ไม่มีชื่อหุ้น และเวลาของแท่งเป็นวันที่สมมติ จนกว่าจะยืนยัน */
+export interface StockRound {
+  id: string;
+  market: 'stock';
+  tf: StockTimeframe;
+  digits: number;
+  candles: Candle[];
+}
+export type PracticeRound = ForexRound | StockRound;
+export interface PracticeResult {
+  entry: JournalEntry;
+  future: Candle[];
+  summary: PracticeSummary;
+  reveal?: { symbol: string; name: string; candles: Candle[] };
 }
 export interface PracticeSubmit {
   id: string;
@@ -315,9 +333,10 @@ export interface PracticeSubmit {
   tp: number | null;
   balance: number;
 }
-export const fetchPracticeSummary = () => request<PracticeSummary>('/api/practice');
-export const fetchPracticeRound = (symbol: string, tf: Timeframe) => request<PracticeRound>(`/api/practice/round?symbol=${symbol}&tf=${tf}`);
-export const submitPractice = (input: PracticeSubmit) => postJson<{ entry: JournalEntry; future: Candle[]; summary: PracticeSummary }>('/api/practice', input);
+export const fetchPracticeSummary = (market: PracticeMarket) => request<PracticeSummary>(`/api/practice?market=${market}`);
+export const fetchPracticeRound = (symbol: string, tf: Timeframe) => request<ForexRound>(`/api/practice/round?symbol=${symbol}&tf=${tf}`);
+export const fetchStockRound = (tf: StockTimeframe) => request<StockRound>(`/api/practice/round?market=stock&tf=${tf}`);
+export const submitPractice = (input: PracticeSubmit) => postJson<PracticeResult>('/api/practice', input);
 
 export const fetchJournal = () => request<JournalEntry[]>('/api/journal');
 export const createJournal = (input: JournalInput & { image?: string }) => postJson<JournalEntry>('/api/journal', input);

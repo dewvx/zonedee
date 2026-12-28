@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { rMultiple, type LessonId, type Timeframe } from '@zonedee/core';
+import { practiceMarket, rMultiple, type LessonId, type PracticeMarket, type Timeframe } from '@zonedee/core';
 import {
   addJournalImage,
   createJournal,
@@ -93,13 +93,34 @@ function KindSwitch({ kind, onChange }: { kind: JournalKind; onChange: (k: Journ
   );
 }
 
+type MarketFilter = PracticeMarket | 'all';
+const MARKET_FILTERS: [MarketFilter, string][] = [
+  ['all', 'ทั้งหมด'],
+  ['forex', 'ทอง/ค่าเงิน'],
+  ['stock', 'หุ้น'],
+];
+
+/** กรองไม้ฝึกตามตลาด — มีผลกับรายการ สถิติ และปฏิทินพร้อมกัน */
+function MarketSwitch({ value, onChange }: { value: MarketFilter; onChange: (m: MarketFilter) => void }) {
+  return (
+    <div className="seg flex text-xs" role="group" aria-label="ตลาดที่ฝึก">
+      {MARKET_FILTERS.map(([id, label]) => (
+        <button key={id} type="button" className="flex-1 whitespace-nowrap" aria-pressed={value === id} onClick={() => onChange(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function JournalView({ initialKind = 'real', onOpenLesson }: { initialKind?: JournalKind; onOpenLesson?: (lesson: LessonId) => void }) {
   const [all, setEntries] = useState<JournalEntry[]>([]);
   // ของจริงกับไม้ฝึกแยกกันทุกที่: รายการ สถิติ และปฏิทิน
   const [kind, setKind] = useState<JournalKind>(initialKind);
+  const [market, setMarket] = useState<MarketFilter>('all');
   const entries = useMemo(
-    () => all.filter((e) => (e.practice !== null) === (kind === 'practice')).map((e) => (e.practice ? { ...e, calendarTime: e.createdAt } : e)),
-    [all, kind],
+    () => all.filter((e) => (kind === 'real' ? e.practice === null : e.practice !== null && (market === 'all' || practiceMarket(e.practice) === market))).map((e) => (e.practice ? { ...e, calendarTime: e.createdAt } : e)),
+    [all, kind, market],
   );
   const [symbols, setSymbols] = useState<SymbolSummary[]>([]);
   const [strategies, setStrategies] = useState<StrategyInfo[]>([]);
@@ -163,6 +184,13 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
     setSelectedId(null);
     setDirty(false);
     setStatusFilter('all');
+    setSymbolFilter('all');
+  };
+  const changeMarket = (m: MarketFilter) => {
+    if (m === market || (dirty && !window.confirm('ยังไม่ได้บันทึกที่แก้ไว้ — ทิ้งไหม?'))) return;
+    setMarket(m);
+    setSelectedId(null);
+    setDirty(false);
     setSymbolFilter('all');
   };
   const set = (patch: JournalInput) => {
@@ -312,7 +340,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
       symbol={previewTrade.symbol}
       tf={previewTrade.tf}
       digits={symbols.find((s) => s.symbol === previewTrade.symbol)?.digits ?? digits}
-      nyDays={previewTrade.practice !== null}
+      nyDays={previewTrade.practice !== null && practiceMarket(previewTrade.practice) === 'forex'}
       trade={{
         direction: previewTrade.direction ?? 'long',
         entryTime: previewTrade.entryTime,
@@ -344,6 +372,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
 
           <div className="flex items-center gap-2.5">
             <KindSwitch kind={kind} onChange={changeKind} />
+            {kind === 'practice' && <MarketSwitch value={market} onChange={changeMarket} />}
             <div className="seg text-xs" role="group" aria-label="สลับมุมมอง">
               <button
                 type="button"
@@ -432,6 +461,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
             )}
           </div>
           <KindSwitch kind={kind} onChange={changeKind} />
+          {kind === 'practice' && <MarketSwitch value={market} onChange={changeMarket} />}
 
           {/* สลับมุมมอง รายการ vs ปฏิทิน */}
           <div className="seg flex w-full" role="group" aria-label="สลับมุมมอง">

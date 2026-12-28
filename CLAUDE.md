@@ -28,7 +28,7 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
   src/strategies/    ท่าเทรด — 1 ไฟล์ต่อท่า + common.ts (params ร่วม, ltfConfirm) + index.ts (STRATEGIES)
   src/mtf.ts         htfView: แท่ง TF ใหญ่ + ใช้ได้ตั้งแต่แท่ง TF เล็กไหน (กันแอบดูอนาคต)
   src/learn/         ตัวออกโจทย์และตรวจคำตอบของหน้าเรียนรู้ (เฉลยจาก detector เดิม) + ความคืบหน้า + ตัวจำลองแพ้ติดกัน
-  src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20)
+  src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
@@ -40,6 +40,7 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/news.ts        ดึงข่าว Yahoo Finance + cache 15 นาที + สรุปด้วย Claude / Gemini AI
   src/learn.ts       หน้าเรียนรู้: สุ่มจุดในอดีตส่งให้ core ออกโจทย์ + เก็บคำตอบ (ตาราง learn_answers)
   src/practice.ts    ฝึกเทรดเป็นขั้น: สุ่มจุด (ห้ามส่งแท่งหลังจุดหยุดก่อนยืนยัน) คิดผล แล้วบันทึกลง journal ช่อง practice
+                     ข้อหุ้นห้ามส่งชื่อหุ้นหรือวันที่จริงก่อนยืนยัน (จำไว้ในหน่วยความจำ)
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
                      chart.ts = กราฟในการ์ดแผน (แท่ง ที่มาของราคา สถานะ) อ่านอย่างเดียว

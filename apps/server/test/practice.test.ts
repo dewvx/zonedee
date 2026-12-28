@@ -10,7 +10,7 @@ import { createApp } from '../src/app';
 import { JournalStore, type JournalEntry } from '../src/journal';
 import { createPracticeService, type PracticeResult, type PracticeRound } from '../src/practice';
 import { CandleStore } from '../src/store';
-import { findSymbol } from '../src/symbols';
+import { SYMBOLS, findSymbol } from '../src/symbols';
 import { listen } from './listen';
 
 const H = 3_600_000;
@@ -49,7 +49,7 @@ beforeEach(async () => {
   journal = new JournalStore(':memory:', join(dir, 'img'));
   seed('XAUUSD', 'H4', 6 * 400, 3000, 2);
   seed('XAUUSD', 'H1', 24 * 1100, 3000, 2);
-  const practice = createPracticeService({ store, journal, findSymbol, now: () => END + H, random: createRng(5) });
+  const practice = createPracticeService({ store, journal, findSymbol, listSymbols: () => SYMBOLS, now: () => END + H, random: createRng(5) });
   const app = createApp({ store, runFetch: async () => ({ symbol: '', source: '', total: 0, errors: [], durationMs: 0 }), journal, practice });
   server = await listen(app);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -76,7 +76,7 @@ describe('ฝึกเทรดเป็นขั้น', () => {
     expect(q.candles).toHaveLength(PRACTICE.historyBars);
     const stop = q.candles.at(-1)!.time;
     expect(q.id).toContain(`:${stop}:`);
-    expect(Object.keys(q).sort()).toEqual(['candles', 'digits', 'id', 'spec', 'spreadPoints', 'symbol', 'tf']);
+    expect(Object.keys(q).sort()).toEqual(['candles', 'digits', 'id', 'market', 'spec', 'spreadPoints', 'symbol', 'tf']);
     const r = (await (await send('POST', '/practice', buy(q))).json()) as PracticeResult;
     expect(r.future).toHaveLength(PRACTICE.futureBars);
     expect(r.future[0]!.time).toBeGreaterThan(stop);

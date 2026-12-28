@@ -30,6 +30,9 @@ export const PRACTICE = {
   enoughTrades: 100,
 };
 
+/** หุ้นคิดผลคนละแบบกับทองและค่าเงิน จึงแยกคะแนนกัน */
+export type PracticeMarket = 'forex' | 'stock';
+
 export type PracticeDecision = 'long' | 'short' | 'skip';
 
 export interface PracticeReason {
@@ -74,17 +77,21 @@ export interface PracticeFacts {
 /** ข้อมูลของไม้ฝึกที่เก็บคู่กับ Journal */
 export interface PracticeRecord {
   roundId: string;
+  /** ไม่มี = ทองและค่าเงิน (ไม้ที่บันทึกก่อนมีหุ้น) */
+  market?: PracticeMarket;
   decision: PracticeDecision;
   reasons: string[];
   /** ผลหลังหัก spread และ swap (null = ไม่เทรด หรือไม่ได้เข้า) */
   r: number | null;
   /** ต้นทุนเป็น R (บวก = เสีย) */
   costR: number | null;
-  /** ถ้าโยนเหรียญที่จุดเดียวกัน */
+  /** ตัวเทียบ: ทองและค่าเงิน = โยนเหรียญที่จุดเดียวกัน · หุ้น = ซื้อมั่วในหุ้นตัวเดียวกัน */
   coinR: number | null;
   exitReason: Trade['exitReason'] | null;
   facts: PracticeFacts | null;
 }
+
+export const practiceMarket = (p: Pick<PracticeRecord, 'market'>): PracticeMarket => p.market ?? 'forex';
 
 /** ข้อเท็จจริง ณ แท่งสุดท้ายที่ส่งมา — candles ห้ามมีแท่งหลังจุดหยุด */
 export function practiceFacts(candles: readonly Candle[], o: PracticeOrder): PracticeFacts {
@@ -160,3 +167,5 @@ export function practiceSummary(rows: readonly Pick<PracticeRecord, 'decision' |
     stage: n < PRACTICE.someTrades ? 'few' : n < PRACTICE.enoughTrades ? 'some' : 'enough',
   };
 }
+
+export * from './stock';
