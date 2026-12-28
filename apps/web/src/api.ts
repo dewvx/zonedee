@@ -513,6 +513,34 @@ export interface WeeklyDetail {
   canGenerate: boolean;
 }
 
+export interface WeeklyChartScenario {
+  sources: Record<'trigger' | 'target' | 'invalidation', string | null>;
+  /** ถ้าผิดเสีย 1 ส่วน ถ้าถึงเป้าได้กี่ส่วน */
+  reward: number;
+  state: 'no-data' | 'waiting' | 'running' | 'pending-review' | WeeklyOutcome;
+  /** false = ผลระหว่างทาง ไม่นับคะแนน */
+  final: boolean;
+}
+
+/** กราฟของแผน 1 symbol (apps/server/src/weekly/chart.ts) */
+export interface WeeklyChart {
+  candles: Candle[];
+  /** จำนวนแท่งแรกที่ AI เห็นตอนเขียน */
+  known: number;
+  closeTf: 'H1' | 'D1';
+  last: { price: number; time: number } | null;
+  ended: boolean;
+  scenarios: WeeklyChartScenario[];
+  layers: {
+    sma50: number | null;
+    sma200: number | null;
+    supports: { price: number }[];
+    resistances: { price: number }[];
+    structure: { type: 'BOS' | 'CHoCH'; direction: 'up' | 'down'; level: number; date: string } | null;
+  } | null;
+}
+
+export const fetchWeeklyChart = (week: string, symbol: string) => request<WeeklyChart>(`/api/weekly/${week}/chart/${encodeURIComponent(symbol)}`);
 export const fetchWeekly = () => request<WeeklyOverview>('/api/weekly');
 export const fetchWeeklyDetail = (week: string) => request<WeeklyDetail>(`/api/weekly/${week}`);
 export const generateWeekly = () => postJson<{ started: true }>('/api/weekly/generate', {});

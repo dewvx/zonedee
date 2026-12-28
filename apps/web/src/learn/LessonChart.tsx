@@ -6,7 +6,7 @@ import { CandleChart } from '../components/CandleChart';
 import type { OverlayItem } from '../components/OverlayPrimitive';
 
 /** สีเดียวกับชั้นบนหน้ากราฟ (overlays.ts) */
-const TONE = {
+export const TONE = {
   bull: { line: '#20a874', fill: 'rgba(32, 168, 116, 0.14)' },
   bear: { line: '#e5485f', fill: 'rgba(229, 72, 95, 0.14)' },
   info: { line: '#4c84f0', fill: 'rgba(76, 132, 240, 0.12)' },

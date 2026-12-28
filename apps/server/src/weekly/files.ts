@@ -55,10 +55,12 @@ export class WeeklyFiles {
   saveStatus(week: string, s: WeeklyStatus) {
     this.write(this.path(week, 'status.json'), JSON.stringify(s, null, 2));
   }
+  /** ข้อมูลที่ agy เห็น ต่อ symbol */
+  facts = (week: string) => this.read<Record<string, SymbolFacts>>(this.path(week, 'data.json'));
   /** เก็บข้อมูลที่ agy เห็น (ของ symbol ที่เพิ่มทีหลังต่อท้าย) */
   saveFacts(week: string, facts: readonly SymbolFacts[]) {
     const path = this.path(week, 'data.json');
-    const old = this.read<Record<string, SymbolFacts>>(path) ?? {};
+    const old = this.facts(week) ?? {};
     this.write(path, JSON.stringify({ ...old, ...Object.fromEntries(facts.map((f) => [f.symbol, f])) }, null, 1));
   }
 

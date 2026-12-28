@@ -4,6 +4,7 @@ import type { RunResult } from '../fetch-runner';
 import type { CandleStore } from '../store';
 import type { SymbolConfig } from '../symbols';
 import type { Agy } from './agy';
+import { buildPlanChart, type PlanChart } from './chart';
 import { DISCLAIMER, WEEKLY } from './config';
 import type { Discord } from './discord';
 import { buildFacts, expectedForexTime, guessHistory, lastBar, scoreTf, scoringBars } from './facts';
@@ -375,6 +376,19 @@ export function createWeeklyService(deps: WeeklyDeps) {
         status: files.status(week),
         canGenerate: week === targetWeek(now()) && missingSymbols(week, true).length > 0,
       };
+    },
+    /** กราฟของ 1 symbol ในแผน (อ่านอย่างเดียว) */
+    chart(week: string, symbol: string): PlanChart {
+      const { plan, review } = api.get(week);
+      const s = plan?.symbols.find((x) => x.symbol === symbol);
+      if (!s) throw new WeeklyError('แผนสัปดาห์นี้ไม่มีตัวนี้', 404);
+      let facts: SymbolFacts | null = null;
+      try {
+        facts = files.facts(week)?.[symbol] ?? null;
+      } catch (e) {
+        log(`[weekly] ${msg(e)}`); // ไม่มีที่มาของราคา แต่ยังดูกราฟได้
+      }
+      return buildPlanChart({ store: deps.store, cfg: deps.findSymbol(symbol), plan: s, facts, review, week, now: now() });
     },
     /** ปุ่ม "สร้างแผน / เติมตัวที่ขาด" */
     generate: () => exclusive('เริ่มงาน', () => runAll(true)),
