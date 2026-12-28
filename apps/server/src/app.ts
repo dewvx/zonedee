@@ -27,6 +27,7 @@ import {
 } from './backtest';
 import type { ContractInfo } from './contract';
 import { JournalError, type JournalInput, type JournalStore } from './journal';
+import { WeeklyError, type WeeklyService } from './weekly/service';
 import { DEFAULT_LINE_PER_DAY, type AlertEngine } from './alerts/engine';
 import type { LineNotifier } from './alerts/line';
 import { AlertError, type AlertRuleInput, type AlertStore } from './alerts/store';
@@ -67,6 +68,8 @@ export interface AppDeps {
   fundamentals?: FundamentalsCache;
   /** ข่าวสารและสรุป Sentiment หุ้น */
   news?: NewsCache;
+  /** แผนรายสัปดาห์โดย agy */
+  weekly?: WeeklyService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -85,6 +88,7 @@ export function createApp(deps: AppDeps) {
     earnings,
     fundamentals,
     news,
+    weekly,
   } = deps;
   const app = express();
   // รูปกราฟใน journal ส่งมาเป็น data URL → เผื่อขนาดไว้
@@ -451,6 +455,39 @@ export function createApp(deps: AppDeps) {
       return;
     }
     res.sendFile(p);
+  }));
+
+  // ── แผนรายสัปดาห์ (agy + Discord) ─────────────────────────────────────
+  const withWeekly =
+    (fn: (w: WeeklyService, req: express.Request, res: express.Response) => unknown) =>
+    async (req: express.Request, res: express.Response) => {
+      if (!weekly) {
+        res.status(501).json({ error: 'server นี้ไม่ได้เปิดใช้แผนรายสัปดาห์' });
+        return;
+      }
+      try {
+        await fn(weekly, req, res);
+      } catch (err) {
+        res.status(err instanceof WeeklyError ? err.status : 500).json({ error: (err as Error).message });
+      }
+    };
+
+  app.get('/api/weekly', withWeekly((w, _req, res) => res.json(w.overview())));
+  app.get('/api/weekly/:week', withWeekly((w, req, res) => res.json(w.get(String(req.params.week)))));
+  /** ใช้เวลาหลายนาที — ตอบทันทีแล้วให้หน้าเว็บถามความคืบหน้าจาก GET /api/weekly */
+  app.post('/api/weekly/generate', withWeekly((w, _req, res) => {
+    if (w.overview().step !== null) throw new WeeklyError('กำลังทำงานอยู่ รอให้เสร็จก่อน', 409);
+    w.generate().catch(() => undefined); // ข้อผิดพลาดอยู่ใน overview().lastError
+    res.status(202).json({ started: true });
+  }));
+  app.post('/api/weekly/:week/discord', withWeekly(async (w, req, res) => {
+    await w.sendDiscord(String(req.params.week), req.body?.what === 'review' ? 'review' : 'plan');
+    res.json({ ok: true });
+  }));
+  app.put('/api/weekly/auto', withWeekly((w, req, res) => {
+    if (typeof req.body?.auto !== 'boolean') throw new WeeklyError('ต้องมี auto เป็น true หรือ false');
+    w.setAuto(req.body.auto);
+    res.json({ auto: req.body.auto });
   }));
 
   // ── แจ้งเตือน (Phase 9) ───────────────────────────────────────────────
