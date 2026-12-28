@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Timeframe } from '@zonedee/core';
+import type { LessonId, Timeframe } from '@zonedee/core';
 import { fetchAlertEvents } from './api';
 import { Icon, Logo, type IconName } from './components/Icon';
 import { setTheme, useTheme } from './theme';
@@ -7,6 +7,7 @@ import AlertsView from './views/AlertsView';
 import BacktestView from './views/BacktestView';
 import ChartView, { type ChartNav } from './views/ChartView';
 import JournalView from './views/JournalView';
+import LearnView, { type LearnNav } from './views/LearnView';
 import ReplayView from './views/ReplayView';
 import ScannerView from './views/ScannerView';
 import WatchlistView from './views/WatchlistView';
@@ -15,6 +16,7 @@ import WeeklyView from './views/WeeklyView';
 /** หน้าในแอป — เพิ่มหน้าใหม่ที่นี่ */
 const TABS = [
   { id: 'weekly', icon: 'calendar', label: 'แผน', group: 'plan' },
+  { id: 'learn', icon: 'learn', label: 'เรียนรู้', group: 'plan' },
   // เทรด forex / ทอง
   { id: 'chart', icon: 'chart', label: 'กราฟ', group: 'trade' },
   { id: 'backtest', icon: 'backtest', label: 'Backtest', group: 'trade' },
@@ -49,6 +51,7 @@ export default function App() {
   const theme = useTheme();
   const [tab, setTab] = useState<TabId>(loadTab);
   const [nav, setNav] = useState<ChartNav | null>(null);
+  const [learnNav, setLearnNav] = useState<LearnNav | null>(null);
   useEffect(() => {
     try {
       localStorage.setItem(TAB_KEY, tab);
@@ -102,6 +105,11 @@ export default function App() {
     setNav({ symbol, tf, id: Date.now() });
     setTab('chart');
   };
+  /** ศัพท์ในแผนสัปดาห์ → บทเรียน */
+  const openLesson = (lesson: LessonId) => {
+    setLearnNav({ lesson, id: Date.now() });
+    setTab('learn');
+  };
 
   return (
     <div className="flex h-full bg-bg text-fg">
@@ -113,7 +121,10 @@ export default function App() {
           <div key={t.id} className="w-full px-1.5">
             {k > 0 && TABS[k - 1]!.group !== t.group && <div className="mx-3 my-2 border-t border-line" />}
             <button
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                if (t.id === 'learn') setLearnNav(null);
+                setTab(t.id);
+              }}
               aria-current={tab === t.id ? 'page' : undefined}
               className={`relative mb-0.5 flex w-full flex-col items-center gap-1 rounded-lg py-2 text-[11px] leading-none transition-colors ${
                 tab === t.id ? 'bg-accent/12 text-fg' : 'text-muted hover:bg-hover hover:text-fg'
@@ -146,7 +157,12 @@ export default function App() {
       </div>
       {tab === 'weekly' && (
         <div className="min-w-0 flex-1">
-          <WeeklyView onOpenChart={openChart} />
+          <WeeklyView onOpenChart={openChart} onOpenLesson={openLesson} />
+        </div>
+      )}
+      {tab === 'learn' && (
+        <div className="min-w-0 flex-1">
+          <LearnView nav={learnNav} onOpenReplay={() => setTab('replay')} onOpenWeekly={() => setTab('weekly')} />
         </div>
       )}
       {tab === 'backtest' && (
