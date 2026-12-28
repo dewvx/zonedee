@@ -19,7 +19,7 @@ export interface LessonStep {
 
 export interface Lesson {
   id: LessonId;
-  part: 1 | 2 | 3 | 4;
+  part: 1 | 2 | 3 | 4 | 5;
   title: string;
   summary: string;
   steps: LessonStep[];

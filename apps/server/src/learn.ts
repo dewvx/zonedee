@@ -46,7 +46,7 @@ const PICK = {
   cacheMs: 60 * 60_000,
   /** โอกาสที่จะลองทอง/forex ก่อนหุ้น (ตัวอย่างในบทเรียนที่ใส่ seed ใช้ทอง/forex ก่อนเสมอ) */
   forexFirst: 0.65,
-  /** แท่งก่อนสัปดาห์ที่ดูผล (บท 12) */
+  /** แท่งก่อนสัปดาห์ที่ดูผล (บท 15) */
   weekContext: 40,
 };
 
@@ -63,6 +63,9 @@ const TFS: Record<Exclude<LessonId, 'streak'>, Timeframe[]> = {
   structure: ['H1', 'H4', 'D1'],
   sweep: ['H1', 'H4', 'D1'],
   fvg: ['H1', 'H4', 'D1'],
+  sma: ['D1'],
+  rsi: ['D1'],
+  atr: ['D1'],
   plan: ['D1'],
   stock: ['D1'],
   proof: ['D1'],

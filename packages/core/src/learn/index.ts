@@ -12,6 +12,7 @@ import {
   zonesQuestion,
 } from './chart-questions';
 import { LEARN } from './config';
+import { atrQuestion, rsiQuestion, smaQuestion } from './indicator-questions';
 import type { LearnQuestion, LessonId, QuestionInput } from './types';
 
 export { LEARN } from './config';
@@ -44,6 +45,9 @@ function build(lesson: LessonId, variant: string, q: QuestionInput, rng: () => n
     case 'structure': return structureQuestion(variant, q, rng);
     case 'sweep': return sweepQuestion(variant, q, rng);
     case 'fvg': return fvgQuestion(variant, q, rng);
+    case 'sma': return smaQuestion(variant, q, rng);
+    case 'rsi': return rsiQuestion(variant, q, rng);
+    case 'atr': return atrQuestion(variant, q, rng);
     case 'plan': return planQuestion(variant, q, rng);
     case 'stock': return stockQuestion(q, rng);
     case 'proof': return proofQuestion(variant, q, rng);

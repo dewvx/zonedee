@@ -19,8 +19,8 @@ const STATE: Record<WeeklyChartScenario['state'], { label: string; cls: string }
 };
 
 type Layer = 'sma' | 'levels' | 'structure';
-const LAYERS: Record<Layer, { label: string; hint: string; lesson?: LessonId }> = {
-  sma: { label: 'เส้นเฉลี่ย 50/200', hint: 'ราคาเฉลี่ยย้อนหลัง 50 และ 200 วัน ณ ตอนเขียนแผน ใช้ดูว่าตอนนี้ราคาอยู่สูงหรือต่ำกว่าค่าเฉลี่ย' },
+const LAYERS: Record<Layer, { label: string; hint: string; lesson: LessonId }> = {
+  sma: { label: 'เส้นเฉลี่ย 50/200', hint: 'ราคาเฉลี่ยย้อนหลัง 50 และ 200 วัน ณ ตอนเขียนแผน ใช้ดูว่าตอนนี้ราคาอยู่สูงหรือต่ำกว่าค่าเฉลี่ย', lesson: 'sma' },
   levels: { label: 'แนวรับแนวต้าน', hint: 'ราคาที่เคยกลับตัวมาก่อน ของจริงเป็นโซน ไม่ใช่เส้นเป๊ะ และแตกได้เสมอ', lesson: 'zones' },
   structure: { label: 'BOS / CHoCH', hint: 'ราคาที่เพิ่งถูกทะลุ BOS = ทะลุไปทางเดิม CHoCH = ทะลุสวนทางเดิม', lesson: 'structure' },
 };
@@ -251,11 +251,9 @@ export function PlanChart({ week, plan, onOpenLesson }: { week: string; plan: We
         .map((k) => (
           <p key={k} className="text-xs leading-relaxed text-muted">
             <span className="font-medium text-fg-2">{LAYERS[k].label}:</span> {LAYERS[k].hint}
-            {LAYERS[k].lesson && (
-              <button className="ml-2 text-accent hover:underline" onClick={() => onOpenLesson(LAYERS[k].lesson!)}>
-                เรียนเรื่องนี้
-              </button>
-            )}
+            <button className="ml-2 text-accent hover:underline" onClick={() => onOpenLesson(LAYERS[k].lesson)}>
+              เรียนเรื่องนี้
+            </button>
           </p>
         ))}
     </div>

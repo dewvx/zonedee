@@ -5,6 +5,7 @@ export const LESSON_IDS = [
   'candle', 'timeframe', 'trend', 'zones',
   'cost', 'r', 'size', 'streak',
   'structure', 'sweep', 'fvg',
+  'sma', 'rsi', 'atr',
   'plan', 'stock', 'proof',
 ] as const;
 export type LessonId = (typeof LESSON_IDS)[number];
@@ -22,6 +23,9 @@ export const VARIANTS: Record<Exclude<LessonId, 'streak'>, readonly string[]> = 
   structure: ['BOS-up', 'BOS-down', 'CHoCH-up', 'CHoCH-down'],
   sweep: ['sweep', 'break'],
   fvg: ['yes', 'no'],
+  sma: ['above', 'below', 'between', 'which-a', 'which-b', 'calc'],
+  rsi: ['high', 'mid', 'low', 'mean-up', 'mean-down'],
+  atr: ['narrow', 'normal', 'wide', 'times', 'mean-wider', 'mean-narrower'],
   plan: ['hit', 'failed', 'not-triggered', 'unfinished'],
   stock: ['gap'],
   proof: ['trades', 'net', 'oos', 'random', 'pass'],
@@ -32,7 +36,11 @@ export type Tone = 'bull' | 'bear' | 'info' | 'warn';
 export type LearnDraw =
   | { kind: 'zone'; from: number; to: number | null; top: number; bottom: number; label: string; tone: Tone }
   | { kind: 'line'; from: number; to: number | null; price: number; label: string; tone: Tone }
-  | { kind: 'mark'; index: number; side: 'above' | 'below'; label: string; tone: Tone };
+  | { kind: 'mark'; index: number; side: 'above' | 'below'; label: string; tone: Tone }
+  /** เส้นโค้งบนกราฟราคา — values ยาวเท่า chart.candles */
+  | { kind: 'curve'; values: (number | null)[]; label: string; tone: Tone }
+  /** ช่องแยกใต้กราฟราคา (เช่น RSI) พร้อมเส้นระดับ */
+  | { kind: 'pane'; values: (number | null)[]; levels: number[]; min: number; max: number; label: string; tone: Tone };
 
 export type LearnAnswer =
   | { kind: 'choice'; options: { id: string; label: string }[]; correct: string }
@@ -71,6 +79,6 @@ export interface QuestionInput {
   candles: readonly Candle[];
   spec?: ContractSpec;
   spreadPoints?: number;
-  /** บท 12: แท่ง TF ที่ใช้ให้คะแนน — แท่งก่อน from คือราคาที่เกิดแล้ว ตั้งแต่ from คือสัปดาห์ที่ดูผล */
+  /** บท 15: แท่ง TF ที่ใช้ให้คะแนน — แท่งก่อน from คือราคาที่เกิดแล้ว ตั้งแต่ from คือสัปดาห์ที่ดูผล */
   week?: { candles: readonly Candle[]; from: number; tf: Timeframe };
 }

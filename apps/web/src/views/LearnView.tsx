@@ -86,7 +86,7 @@ export default function LearnView({ nav, onOpenReplay, onOpenWeekly }: { nav: Le
           </button>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto p-2">
-          {([1, 2, 3, 4] as const).map((p) => (
+          {([1, 2, 3, 4, 5] as const).map((p) => (
             <div key={p} className="mb-3">
               <h2 className="px-3 py-1.5 text-xs font-medium text-muted">
                 {p} · {PARTS[p]}
