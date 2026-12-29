@@ -4,6 +4,8 @@ import {
   TIMEFRAME_MS,
   getDefaultTuningGrid,
   getStrategy,
+  MAX_COMBINATIONS,
+  normalizeGrid,
   isTimeframe,
   runBacktest,
   runGridSearch,
@@ -297,11 +299,17 @@ export function backtestCompare(store: CandleStore, cfg: SymbolConfig, req: Back
 /** รัน Grid Search Optimization หาค่าที่ดีที่สุดของท่า */
 export function backtestTune(store: CandleStore, cfg: SymbolConfig, req: TuneRequest): TuneResponse {
   const started = Date.now();
-  const d = load(store, cfg, req);
   const strat = getStrategy(req.strategy);
   if (!strat) throw new BacktestError(`ไม่รู้จักท่า: ${req.strategy} (มี: ${STRATEGIES.map((s) => s.id).join(', ')})`);
-
-  const grid = req.grid && Object.keys(req.grid).length > 0 ? req.grid : getDefaultTuningGrid(strat);
+  let grid = getDefaultTuningGrid(strat);
+  if (req.grid && Object.keys(req.grid).length > 0) {
+    try {
+      grid = normalizeGrid(strat, req.grid);
+    } catch (e) {
+      throw new BacktestError((e as Error).message);
+    }
+  }
+  const d = load(store, cfg, req);
 
   const res = runGridSearch(d.candles, strat, grid, {
     tf: d.tf,
@@ -312,7 +320,7 @@ export function backtestTune(store: CandleStore, cfg: SymbolConfig, req: TuneReq
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
     initialBalance: req.initialBalance ?? RUN_DEFAULTS.initialBalance,
     oosFraction: req.oosFraction ?? RUN_DEFAULTS.oosFraction,
-    maxCombinations: req.maxCombinations ?? 150,
+    maxCombinations: req.maxCombinations ?? MAX_COMBINATIONS,
     topBaselineRuns: req.topBaselineRuns ?? 50,
     minSignificantTrades: req.minSignificantTrades ?? 25,
     seed: req.seed ?? RUN_DEFAULTS.seed,

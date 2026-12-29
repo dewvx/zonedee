@@ -217,6 +217,11 @@ describe('backtest API', () => {
     expect(body.totalCombinations).toBe(4);
     expect(body.rows.length).toBe(4);
     expect(body.rows[0].expectancyR).toBeDefined();
+
+    // ค่าที่ท่าไม่มี → บอกว่าค่าไหนผิด ไม่รันเงียบๆ
+    const bad = await tunePost({ symbol: 'XAUUSD', tf: 'M5', strategy: 'ema-cross', grid: { fast: [9, 13] } });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as Json).error).toContain('fast');
   });
   it('POST /api/backtest/walk-forward → รัน Walk-Forward Analysis สำเร็จ', async () => {
     seed();

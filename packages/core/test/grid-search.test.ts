@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { generateSampleCandles } from '../src/sample-data';
-import { getStrategy, STRATEGIES } from '../src/strategies';
+import { getStrategy, STRATEGIES, type ParamValue } from '../src/strategies';
 import {
   cartesianProduct,
   formatCombinationLabel,
   getDefaultTuningGrid,
+  normalizeGrid,
+  pickCombinations,
   runGridSearch,
   splitCombination,
 } from '../src/backtest/grid-search';
@@ -97,7 +99,7 @@ describe('Grid Search Optimization (จูนพารามิเตอร์�
     const grid = {
       swingLength: [2, 3, 5],
       breakBy: ['close', 'wick'],
-      rr: [1.5, 2.0, 2.5],
+      minRR: [1, 1.5, 2.0],
       entryMode: ['limit', 'market'],
     }; // 3 * 2 * 3 * 2 = 36 combinations
 
@@ -110,5 +112,95 @@ describe('Grid Search Optimization (จูนพารามิเตอร์�
     expect(result.totalCombinations).toBe(36);
     expect(result.testedCombinations).toBe(5);
     expect(result.rows).toHaveLength(5);
+  });
+});
+
+describe('ชุดค่าเริ่มต้น', () => {
+  const candles = generateSampleCandles({ count: 12_000, timeframe: 'M15', startPrice: 2650, seed: 5 });
+
+  it.each(STRATEGIES.map((s) => s.id))('%s: ใช้ได้ทุกค่า ไม่เกิน 150 ชุด และทุกค่าเปลี่ยนสัญญาณจริง', (id) => {
+    const strat = getStrategy(id)!;
+    const grid = getDefaultTuningGrid(strat);
+    expect(grid.swingLength).toEqual([2, 3, 5]);
+    expect(grid.breakBy).toEqual(['close', 'wick']);
+    expect(normalizeGrid(strat, grid)).toEqual(grid);
+    expect(cartesianProduct(Object.entries(grid)).length).toBeLessThanOrEqual(150);
+
+    const signals = (comb: Record<string, ParamValue>) => {
+      const { cfg, params } = splitCombination(comb);
+      return JSON.stringify(strat.generate({ candles, tf: 'M15', cfg, params }));
+    };
+    const base = Object.fromEntries(Object.entries(grid).map(([k, v]) => [k, v[0]!]));
+    for (const [key, values] of Object.entries(grid)) {
+      const seen = new Set(values.map((v) => signals({ ...base, [key]: v })));
+      expect(seen.size, `${id} ${key} มี ${values.length} ค่า แต่ให้ผลต่างกันแค่ ${seen.size} แบบ`).toBe(values.length);
+    }
+  });
+
+  it('ชื่อท่าเป็นข้อความได้ชุดเดียวกับส่ง StrategyDef และชื่อที่ไม่มีจริง → throw', () => {
+    for (const s of STRATEGIES) expect(getDefaultTuningGrid(s.id)).toEqual(getDefaultTuningGrid(s));
+    expect(() => getDefaultTuningGrid('liquidity-sweep')).toThrow(/liquidity-sweep/);
+  });
+});
+
+describe('normalizeGrid', () => {
+  const norm = (id: string, grid: Record<string, ParamValue[]>) => normalizeGrid(getStrategy(id)!, grid);
+
+  it('แปลงชนิดให้ตรงกับที่ท่ารับ (หน้าเว็บและ CLI ส่งเป็นข้อความ)', () => {
+    expect(norm('sk-fibo', { entryLevel: [0.618, '0.5'], tpExt: ['1.809'] })).toEqual({ entryLevel: ['0.618', '0.5'], tpExt: [1.809] });
+    expect(norm('ema-cross', { requireConfirm: ['true', false], swingLength: ['2', 3], breakBy: ['wick'] })).toEqual({
+      requireConfirm: [true, false],
+      swingLength: [2, 3],
+      breakBy: ['wick'],
+    });
+  });
+
+  it('ค่าซ้ำเหลือตัวเดียว', () => {
+    expect(norm('ema-cross', { rr: [2, '2', '2.0', 3] })).toEqual({ rr: [2, 3] });
+  });
+
+  it.each([
+    ['ema-cross', 'fast', 9],
+    ['amd', 'entryMode', 'fvg'],
+    ['sk-fibo', 'rr', 2],
+    ['sk-fibo', 'entryLevel', 0.6],
+    ['ema-cross', 'rr', 99],
+    ['ema-cross', 'rr', 'สอง'],
+    ['ema-cross', 'rr', ''],
+    ['ema-cross', 'requireConfirm', 'ใช่'],
+    ['ema-cross', 'swingLength', 0],
+    ['ema-cross', 'swingLength', 2.5],
+    ['ema-cross', 'breakBy', 'body'],
+    ['ema-cross', 'touchBy', 'wick'],
+  ])('%s %s=%s → throw บอกชื่อค่า', (id, key, value) => {
+    expect(() => norm(id, { [key]: [value] })).toThrow(new RegExp(key));
+  });
+
+  it('runGridSearch ตรวจเองเสมอ', () => {
+    const candles = generateSampleCandles({ count: 500, timeframe: 'M15', startPrice: 100, seed: 7 });
+    expect(() => runGridSearch(candles, getStrategy('ema-cross')!, { fast: [9] }, { tf: 'M15' })).toThrow(/fast/);
+  });
+});
+
+describe('pickCombinations', () => {
+  it('432 ชุด จำกัด 150 → ครบทุก swingLength และ rr ไม่ซ้ำ', () => {
+    const all = cartesianProduct<ParamValue>([
+      ['swingLength', [2, 3, 5]],
+      ['breakBy', ['close', 'wick']],
+      ['rr', [1.5, 2, 2.5, 3]],
+      ['entryMode', ['limit', 'market']],
+      ['slBufferAtr', [0.05, 0.1, 0.2]],
+      ['minRR', [1, 1.5, 2]],
+    ]);
+    expect(all).toHaveLength(432);
+    const picked = pickCombinations(all, 150);
+    expect(new Set(picked).size).toBe(150);
+    expect(new Set(picked.map((c) => c.swingLength))).toEqual(new Set([2, 3, 5]));
+    expect(new Set(picked.map((c) => c.rr))).toEqual(new Set([1.5, 2, 2.5, 3]));
+  });
+
+  it('ไม่เกินจำนวนที่จำกัด → ได้ครบตามลำดับเดิม', () => {
+    expect(pickCombinations([1, 2, 3], 3)).toEqual([1, 2, 3]);
+    expect(pickCombinations([1, 2, 3], 10)).toEqual([1, 2, 3]);
   });
 });

@@ -100,13 +100,8 @@ for (const kv of values.param ?? []) {
 const customGrid: Record<string, ParamValue[]> = {};
 for (const kv of values.grid ?? []) {
   const [k = '', vals = ''] = kv.split('=');
-  const type = specs.find((p) => p.key === k)?.type;
-  customGrid[k] = vals.split(',').map((v) => {
-    const trimmed = v.trim();
-    if (type === 'number' || (!isNaN(Number(trimmed)) && trimmed !== '')) return Number(trimmed);
-    if (type === 'boolean' || trimmed === 'true' || trimmed === 'false') return trimmed === 'true';
-    return trimmed;
-  });
+  // ชนิดและช่วงของค่าตรวจใน normalizeGrid (ค่าที่ท่าไม่มี = แจ้งข้อผิด)
+  customGrid[k] = vals.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
 const req = {
