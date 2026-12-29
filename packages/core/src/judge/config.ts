@@ -25,7 +25,8 @@ export const JUDGE = {
   /** ชั่วโมง UTC ที่ลอนดอนและนิวยอร์กเริ่ม */
   sessionStart: { london: 7, newYork: 13 },
   pilot: { perStrategy: 4, maxRounds: 3, minValid: 29, minEnter: 7, maxEnter: 25, maxYear: 13, maxBoth: 5 },
-  exam: { perStrategy: 113, reserves: 12, firstLook: 38, maxUnusable: 0.1 },
+  /** สำรองท่าละ 25: ถ้าใช้ไม่ได้ราว 7% สำรอง 12 มีโอกาส 57% ที่จะหมดกลางทางแล้วเป็นโมฆะ */
+  exam: { perStrategy: 113, reserves: 25, firstLook: 38, maxUnusable: 0.1 },
   resamples: 2000,
   seed: 20261229,
 };
