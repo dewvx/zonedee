@@ -86,7 +86,7 @@ export function RiskPanel(p: Props) {
   };
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-panel px-5 py-4">
+    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-panel/90 px-5 py-4 backdrop-blur-md">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-[15px] font-semibold leading-tight text-fg">คำนวณ lot</h2>
@@ -124,7 +124,7 @@ export function RiskPanel(p: Props) {
             onClick={p.onSaveJournal}
             disabled={plan.entry === null || plan.sl === null || p.savingJournal}
             title="บันทึก Entry/SL/TP/lot + รูปกราฟตอนนี้ ลงหน้า Journal"
-            className="btn btn-sm w-full"
+            className={`btn btn-sm w-full ${plan.entry !== null && plan.sl !== null ? 'btn-primary' : ''}`}
           >
             <Icon name="journal" size={14} />
             {p.savingJournal ? 'กำลังบันทึก…' : 'บันทึกลง Journal'}
@@ -201,15 +201,15 @@ export function RiskPanel(p: Props) {
         {!r && !p.contractError && <div className="text-xs text-faint">วาง Entry และ SL เพื่อดูผลคำนวณ</div>}
         {r && (
           <>
-            <div className="mb-1 flex items-baseline justify-between">
+            <div className="card mb-1 flex items-center justify-between p-3.5">
               <span
-                className={`badge ${r.direction === 'long' ? 'bg-bull/12 text-bull' : 'bg-bear/12 text-bear'}`}
+                className={`badge font-mono ${r.direction === 'long' ? 'bg-bull/12 text-bull' : 'bg-bear/12 text-bear'}`}
               >
                 {r.direction === 'long' ? 'BUY' : 'SELL'}
               </span>
-              <span className="text-[26px] font-semibold leading-none tracking-tight tabular-nums text-fg">
+              <span className="font-mono text-[26px] font-semibold leading-none tracking-tight tabular-nums text-fg">
                 {r.valid ? r.lots.toLocaleString('en-US', { maximumFractionDigits: 4 }) : '—'}{' '}
-                <span className="text-sm font-normal text-muted">{unit}</span>
+                <span className="font-sans text-sm font-normal text-muted">{unit}</span>
               </span>
             </div>
             {r.errors.map((e) => (

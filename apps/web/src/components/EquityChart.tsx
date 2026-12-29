@@ -28,8 +28,8 @@ export function EquityChart({ points, splitTime, mode }: Props) {
       timeScale: { borderVisible: false, timeVisible: true },
       handleScale: { mouseWheel: false },
     });
-    inRef.current = chart.addSeries(LineSeries, { color: '#6ea8fe', lineWidth: 2, priceLineVisible: false });
-    outRef.current = chart.addSeries(LineSeries, { color: '#f5b94a', lineWidth: 2, priceLineVisible: false });
+    inRef.current = chart.addSeries(LineSeries, { color: pal.ema[0], lineWidth: 2, priceLineVisible: false });
+    outRef.current = chart.addSeries(LineSeries, { color: pal.ema[1], lineWidth: 2, priceLineVisible: false });
     chartRef.current = chart;
     return () => chart.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- สีอัปเดตใน effect ด้านล่าง
@@ -37,6 +37,8 @@ export function EquityChart({ points, splitTime, mode }: Props) {
 
   useEffect(() => {
     chartRef.current?.applyOptions({ layout: { textColor: pal.text }, grid: { horzLines: { color: pal.grid } } });
+    inRef.current?.applyOptions({ color: pal.ema[0] });
+    outRef.current?.applyOptions({ color: pal.ema[1] });
   }, [pal]);
 
   useEffect(() => {

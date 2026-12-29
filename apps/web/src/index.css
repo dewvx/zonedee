@@ -1,13 +1,15 @@
 @import 'tailwindcss';
 
 /*
- * ระบบสีของ zonedee — สลับมืด/สว่างด้วย <html data-theme="dark|light"> (ดู theme.ts)
+ * ระบบสีของ zonedee (Fey × Quantix Noir / Porcelain Studio)
+ * สลับมืด/สว่างด้วย <html data-theme="dark|light"> (ดู theme.ts)
  * ใช้ชื่อตามหน้าที่: bg (พื้นแอป) · panel (แผง/แถบ) · field (ช่องกรอก) · hover · line (เส้นขอบ)
  * fg (ตัวหนังสือหลัก) · fg-2 (รอง) · muted (คำอธิบาย) · faint (จางสุด) · accent (ที่เลือก/ปุ่มหลัก)
  * bull / bear (ราคาขึ้นลง) · ok / warn / bad (สถานะ)
  */
 @theme inline {
   --font-sans: 'IBM Plex Sans Thai', 'Leelawadee UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
   --color-bg: var(--c-bg);
   --color-panel: var(--c-panel);
   --color-field: var(--c-field);
@@ -32,50 +34,73 @@
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-bg: #0e131b;
-  --c-panel: #131924;
-  --c-field: #0b1017;
-  --c-hover: #1b2230;
-  --c-line: #222b3a;
-  --c-line-strong: #323d51;
-  --c-fg: #e4e8f0;
-  --c-fg-2: #c3cad6;
-  --c-muted: #8792a6;
-  --c-faint: #5d6779;
-  --c-accent: #6e7bf7;
-  --c-accent-hi: #8591fa;
-  --c-on-accent: #ffffff;
-  --c-bull: #2bc48a;
-  --c-bear: #f0566e;
-  --c-ok: #3fcf8e;
-  --c-warn: #e9b949;
-  --c-bad: #f27088;
-  --c-violet: #b392f0;
-  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --c-bg: #08080c;
+  --c-panel: #0f1016;
+  --c-field: #0a0b10;
+  --c-hover: #171923;
+  --c-line: rgba(255, 255, 255, 0.075);
+  --c-line-strong: rgba(255, 255, 255, 0.15);
+  --c-fg: #f3f4f8;
+  --c-fg-2: #c9cdd9;
+  --c-muted: #8a90a2;
+  --c-faint: #5b6275;
+  --c-accent: #a5b4fc;
+  --c-accent-hi: #c7d2fe;
+  --c-on-accent: #0b0d17;
+  --c-bull: #2dd49a;
+  --c-bear: #fb7185;
+  --c-ok: #2dd49a;
+  --c-warn: #fbbf24;
+  --c-bad: #fb7185;
+  --c-violet: #c4b5fd;
+  --c-specular: inset 0 1px 0 rgba(255, 255, 255, 0.075);
+  --c-cta-bg: linear-gradient(135deg, #eef2ff 0%, #a5b4fc 100%);
+  --c-cta-shadow: 0 8px 24px -8px rgba(165, 180, 252, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --c-sidebar-bg: #0b0c12;
+  --c-sidebar-aura: radial-gradient(360px 280px at 18% 0%, rgba(165, 180, 252, 0.16), transparent 68%);
+  --c-app-aura: radial-gradient(640px 380px at 8% 0%, rgba(148, 163, 248, 0.09), transparent 62%),
+    radial-gradient(560px 320px at 90% 4%, rgba(99, 102, 241, 0.05), transparent 60%);
+  --c-nav-active-bg: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(199, 210, 254, 0.15) 100%);
+  --c-nav-active-border: rgba(226, 232, 255, 0.22);
+  --c-nav-indicator: #e2e8ff;
+  --c-nav-indicator-glow: 0 0 8px rgba(226, 232, 255, 0.8);
+  --c-topbar-bg: rgba(15, 16, 22, 0.82);
+  --shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.72);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --c-bg: #f4f6f9;
+  --c-bg: #f5f6fa;
   --c-panel: #ffffff;
-  --c-field: #f7f8fa;
-  --c-hover: #edf0f5;
-  --c-line: #e3e7ee;
-  --c-line-strong: #cdd3dd;
-  --c-fg: #161c28;
-  --c-fg-2: #344054;
-  --c-muted: #667085;
-  --c-faint: #98a2b3;
-  --c-accent: #4757e6;
-  --c-accent-hi: #3646d6;
+  --c-field: #f1f3f8;
+  --c-hover: #eaedf4;
+  --c-line: rgba(15, 23, 42, 0.085);
+  --c-line-strong: rgba(15, 23, 42, 0.16);
+  --c-fg: #111827;
+  --c-fg-2: #334155;
+  --c-muted: #64748b;
+  --c-faint: #94a3b8;
+  --c-accent: #4f46e5;
+  --c-accent-hi: #4338ca;
   --c-on-accent: #ffffff;
-  --c-bull: #12a06c;
-  --c-bear: #e0445e;
-  --c-ok: #12a06c;
-  --c-warn: #b7791f;
-  --c-bad: #d93a55;
-  --c-violet: #7c4ddb;
-  --shadow-pop: 0 12px 32px -10px rgb(16 24 40 / 0.22);
+  --c-bull: #059669;
+  --c-bear: #e11d48;
+  --c-ok: #059669;
+  --c-warn: #d97706;
+  --c-bad: #e11d48;
+  --c-violet: #7c3aed;
+  --c-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --c-cta-bg: linear-gradient(135deg, #5d55f3 0%, #4338ca 100%);
+  --c-cta-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  --c-sidebar-bg: #fbfcfe;
+  --c-sidebar-aura: radial-gradient(340px 260px at 18% 0%, rgba(99, 102, 241, 0.07), transparent 68%);
+  --c-app-aura: radial-gradient(640px 360px at 12% 0%, rgba(99, 102, 241, 0.05), transparent 62%);
+  --c-nav-active-bg: linear-gradient(90deg, rgba(79, 70, 229, 0.05) 0%, rgba(79, 70, 229, 0.12) 100%);
+  --c-nav-active-border: rgba(79, 70, 229, 0.24);
+  --c-nav-indicator: #4f46e5;
+  --c-nav-indicator-glow: 0 0 8px rgba(79, 70, 229, 0.45);
+  --c-topbar-bg: rgba(255, 255, 255, 0.84);
+  --shadow-pop: 0 14px 36px -12px rgb(15 23 42 / 0.18);
 }
 
 html,
@@ -85,7 +110,8 @@ body,
 }
 
 body {
-  background: var(--c-bg);
+  background-color: var(--c-bg);
+  background-image: var(--c-app-aura);
   color: var(--c-fg);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -117,6 +143,72 @@ input[type='radio'] {
 
 /* ── ชิ้นส่วนที่ใช้ซ้ำ ─────────────────────────────────────────── */
 @layer components {
+  /* หัวหน้าแบบกระจกฝ้าบาง */
+  .page-header {
+    background: var(--c-topbar-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--c-line);
+    box-shadow: var(--c-specular);
+  }
+
+  /* แถบเมนูซ้ายแบบ Fey × Quantix */
+  .nav-rail {
+    background-color: var(--c-sidebar-bg);
+    background-image: var(--c-sidebar-aura);
+    border-right: 1px solid var(--c-line);
+  }
+  .nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    height: 2.25rem;
+    padding: 0 0.65rem;
+    border-radius: 0.625rem;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--c-muted);
+    border: 1px solid transparent;
+    transition: background-color 140ms, border-color 140ms, color 140ms, box-shadow 140ms;
+    white-space: nowrap;
+  }
+  .nav-item:hover {
+    background: var(--c-hover);
+    color: var(--c-fg);
+  }
+  .nav-item[aria-current='page'] {
+    background: var(--c-nav-active-bg);
+    border-color: var(--c-nav-active-border);
+    color: var(--c-fg);
+    font-weight: 600;
+    box-shadow: var(--c-specular);
+  }
+  .nav-indicator {
+    width: 2px;
+    height: 14px;
+    border-radius: 2px;
+    margin-left: auto;
+    background: var(--c-nav-indicator);
+    box-shadow: var(--c-nav-indicator-glow);
+  }
+
+  /* ป้ายคีย์ลัด */
+  .kbd-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.05rem 0.3rem;
+    border-radius: 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.35;
+    background: var(--c-field);
+    border: 1px solid var(--c-line-strong);
+    color: var(--c-faint);
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
@@ -124,17 +216,18 @@ input[type='radio'] {
     gap: 0.4rem;
     height: 2rem;
     padding: 0 0.75rem;
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     font-size: 12.5px;
     font-weight: 500;
     color: var(--c-fg-2);
     background: transparent;
     border: 1px solid var(--c-line);
-    transition: background-color 120ms, border-color 120ms, color 120ms;
+    transition: background-color 130ms, border-color 130ms, color 130ms, filter 130ms, box-shadow 130ms;
     white-space: nowrap;
   }
   .btn:hover:not(:disabled) {
     background: var(--c-hover);
+    border-color: var(--c-line-strong);
     color: var(--c-fg);
   }
   .btn:disabled {
@@ -142,15 +235,22 @@ input[type='radio'] {
     cursor: not-allowed;
   }
   .btn-primary {
-    background: var(--c-accent);
-    border-color: var(--c-accent);
+    background: var(--c-cta-bg);
+    border-color: transparent;
     color: var(--c-on-accent);
     font-weight: 600;
+    box-shadow: var(--c-cta-shadow);
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--c-accent-hi);
-    border-color: var(--c-accent-hi);
+    background: var(--c-cta-bg);
+    border-color: transparent;
     color: var(--c-on-accent);
+    filter: brightness(1.06);
+  }
+  .btn-primary kbd {
+    background: color-mix(in srgb, var(--c-on-accent) 18%, transparent);
+    color: var(--c-on-accent);
+    border-color: transparent;
   }
   .btn-ghost {
     border-color: transparent;
@@ -159,7 +259,7 @@ input[type='radio'] {
     height: 1.625rem;
     padding: 0 0.55rem;
     font-size: 12px;
-    border-radius: 0.4rem;
+    border-radius: 0.5rem;
   }
   .btn-icon {
     width: 2rem;
@@ -175,18 +275,18 @@ input[type='radio'] {
   .field {
     width: 100%;
     height: 2rem;
-    padding: 0 0.6rem;
-    border-radius: 0.5rem;
+    padding: 0 0.65rem;
+    border-radius: 0.625rem;
     border: 1px solid var(--c-line);
     background: var(--c-field);
     color: var(--c-fg);
     font-size: 12.5px;
     outline: none;
-    transition: border-color 120ms, box-shadow 120ms;
+    transition: border-color 130ms, box-shadow 130ms;
   }
   textarea.field {
     height: auto;
-    padding: 0.45rem 0.6rem;
+    padding: 0.45rem 0.65rem;
     line-height: 1.55;
   }
   .field:focus {
@@ -207,7 +307,12 @@ input[type='radio'] {
   .card {
     background: var(--c-panel);
     border: 1px solid var(--c-line);
-    border-radius: 0.75rem;
+    border-radius: 0.9rem;
+    box-shadow: var(--c-specular);
+    transition: border-color 150ms;
+  }
+  .card:hover {
+    border-color: color-mix(in srgb, var(--c-line-strong) 82%, transparent);
   }
 
   /* ชิปเปิด/ปิด (ชั้นบนกราฟ, ตัวกรอง) */
@@ -222,17 +327,18 @@ input[type='radio'] {
     color: var(--c-muted);
     border: 1px solid var(--c-line);
     background: transparent;
-    transition: background-color 120ms, color 120ms, border-color 120ms;
+    transition: background-color 130ms, color 130ms, border-color 130ms;
     white-space: nowrap;
   }
   .chip:hover {
     color: var(--c-fg);
     background: var(--c-hover);
+    border-color: var(--c-line-strong);
   }
   .chip[aria-pressed='true'] {
     color: var(--c-fg);
-    background: color-mix(in srgb, var(--c-accent) 14%, transparent);
-    border-color: color-mix(in srgb, var(--c-accent) 45%, transparent);
+    background: color-mix(in srgb, var(--c-accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--c-accent) 44%, transparent);
   }
 
   /* ปุ่มกลุ่มเลือกได้อันเดียว (TF, โหมด) */
@@ -240,26 +346,26 @@ input[type='radio'] {
     display: inline-flex;
     padding: 2px;
     gap: 2px;
-    border-radius: 0.55rem;
+    border-radius: 0.625rem;
     background: var(--c-field);
     border: 1px solid var(--c-line);
   }
   .seg > button {
     height: 1.6rem;
     padding: 0 0.6rem;
-    border-radius: 0.4rem;
+    border-radius: 0.45rem;
     font-size: 12px;
     font-weight: 500;
     color: var(--c-muted);
-    transition: background-color 120ms, color 120ms;
+    transition: background-color 130ms, color 130ms, box-shadow 130ms;
   }
   .seg > button:hover {
     color: var(--c-fg);
   }
   .seg > button[aria-pressed='true'] {
-    background: var(--c-panel);
+    background: color-mix(in srgb, var(--c-accent) 16%, var(--c-panel));
     color: var(--c-fg);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px var(--c-line);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 0 0 1px color-mix(in srgb, var(--c-accent) 26%, var(--c-line));
   }
 
   /* แถบแจ้งสถานะ */
@@ -268,24 +374,25 @@ input[type='radio'] {
     align-items: center;
     gap: 0.5rem;
     padding: 0.45rem 0.75rem;
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     font-size: 12.5px;
     border: 1px solid;
+    backdrop-filter: blur(10px);
   }
   .note-ok {
     color: var(--c-ok);
     border-color: color-mix(in srgb, var(--c-ok) 30%, transparent);
-    background: color-mix(in srgb, var(--c-ok) 8%, transparent);
+    background: color-mix(in srgb, var(--c-ok) 9%, transparent);
   }
   .note-warn {
     color: var(--c-warn);
     border-color: color-mix(in srgb, var(--c-warn) 30%, transparent);
-    background: color-mix(in srgb, var(--c-warn) 8%, transparent);
+    background: color-mix(in srgb, var(--c-warn) 9%, transparent);
   }
   .note-bad {
     color: var(--c-bad);
     border-color: color-mix(in srgb, var(--c-bad) 30%, transparent);
-    background: color-mix(in srgb, var(--c-bad) 8%, transparent);
+    background: color-mix(in srgb, var(--c-bad) 9%, transparent);
   }
 
   /* ป้ายเล็ก */
@@ -293,8 +400,8 @@ input[type='radio'] {
     display: inline-flex;
     align-items: center;
     height: 1.25rem;
-    padding: 0 0.45rem;
-    border-radius: 0.35rem;
+    padding: 0 0.48rem;
+    border-radius: 0.4rem;
     font-size: 11px;
     font-weight: 500;
     white-space: nowrap;
@@ -320,6 +427,7 @@ input[type='radio'] {
     height: 0.875rem;
     border-radius: 999px;
     background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
     transition: transform 150ms;
   }
   .switch[aria-checked='true'] {
@@ -335,7 +443,7 @@ input[type='radio'] {
     font-size: 12.5px;
   }
   .table th {
-    padding: 0.4rem 0.6rem;
+    padding: 0.45rem 0.65rem;
     font-weight: 500;
     font-size: 12px;
     color: var(--c-muted);
@@ -344,8 +452,12 @@ input[type='radio'] {
     white-space: nowrap;
   }
   .table td {
-    padding: 0.45rem 0.6rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--c-line) 70%, transparent);
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--c-line) 75%, transparent);
+    transition: background-color 120ms;
+  }
+  .table tbody tr:hover td {
+    background: var(--c-hover);
   }
   .table tbody tr:last-child td {
     border-bottom: 0;
@@ -363,7 +475,7 @@ input[type='radio'] {
 select.field {
   appearance: none;
   padding-right: 1.9rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238792a6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a90a2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.6rem center;
 }

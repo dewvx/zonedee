@@ -4,9 +4,9 @@ import { Icon, type IconName } from './Icon';
 /** หัวหน้า: ชื่อหน้า + คำอธิบายสั้น + ปุ่มด้านขวา */
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel px-5 py-2.5">
+    <header className="page-header flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5">
       <div className="min-w-0">
-        <h1 className="text-[15px] font-semibold leading-tight text-fg">{title}</h1>
+        <h1 className="text-[15.5px] font-semibold tracking-tight leading-tight text-fg">{title}</h1>
         {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
       </div>
       {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
@@ -17,7 +17,7 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
 /** แผงซ้ายสำหรับฟอร์มตั้งค่า — เนื้อหาเลื่อนได้ ปุ่มหลักติดอยู่ด้านล่างเสมอ */
 export function SidePanel({ children, footer, width = 'w-80' }: { children: ReactNode; footer?: ReactNode; width?: string }) {
   return (
-    <aside className={`flex ${width} shrink-0 flex-col border-r border-line bg-panel`}>
+    <aside className={`flex ${width} shrink-0 flex-col border-r border-line bg-panel/90 backdrop-blur-md`}>
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">{children}</div>
       {footer && <div className="space-y-2 border-t border-line px-5 py-4">{footer}</div>}
     </aside>
@@ -49,7 +49,7 @@ export function Field({ label, title, children, className = '' }: { label: strin
 export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="mx-auto mt-20 flex max-w-md flex-col items-center text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-panel text-muted">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-panel text-muted" style={{ boxShadow: 'var(--c-specular)' }}>
         <Icon name={icon} size={22} />
       </div>
       <p className="text-[15px] font-semibold text-fg">{title}</p>
@@ -73,7 +73,7 @@ export function Stat({
   return (
     <div className="min-w-0">
       <div className="text-xs text-muted">{label}</div>
-      <div className={`mt-0.5 truncate text-lg font-semibold tabular-nums leading-tight ${tone === 'up' ? 'text-bull' : tone === 'down' ? 'text-bear' : 'text-fg'}`}>
+      <div className={`mt-0.5 truncate font-mono text-lg font-semibold tabular-nums leading-tight ${tone === 'up' ? 'text-bull' : tone === 'down' ? 'text-bear' : 'text-fg'}`}>
         {value}
       </div>
       {sub && <div className="truncate text-xs text-faint">{sub}</div>}
