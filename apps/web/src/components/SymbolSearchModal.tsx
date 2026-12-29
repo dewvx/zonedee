@@ -174,11 +174,11 @@ export function SymbolSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="modal-backdrop fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl"
+        className="modal-panel flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -300,7 +300,7 @@ export function SymbolSearchModal({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold tracking-tight text-fg">{item.symbol}</span>
+                    <span className="font-mono font-semibold tracking-tight text-fg">{item.symbol}</span>
                     <span
                       className={`rounded px-1.5 py-0.2 text-[10px] font-medium ${
                         item.market === 'forex' ? 'bg-accent/15 text-accent' : 'bg-bull/15 text-bull'

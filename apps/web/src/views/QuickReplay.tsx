@@ -537,7 +537,7 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
             </div>
           )}
           {round && lastVisible && phase !== 'loading' && phase !== 'reveal' && (
-            <div className="absolute bottom-10 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-panel/95 p-2 backdrop-blur" style={{ boxShadow: 'var(--shadow-pop)' }}>
+            <div className="absolute bottom-10 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-line-strong bg-panel/90 p-2 backdrop-blur-md" style={{ boxShadow: 'var(--shadow-pop), var(--c-specular)' }}>
               {phase === 'guess' && (
                 <>
                   <button
@@ -546,24 +546,24 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
                     title="เดินแท่งถัดไปทีละ 1 แท่ง (กด Space หรือ →)"
                   >
                     <span>แท่งถัดไป</span>
-                    <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">Space</kbd>
+                    <kbd className="kbd-key">Space</kbd>
                     <Icon name="right" size={14} />
                   </button>
                   <button
                     onClick={() => choose('long')}
-                    className="btn border-bull bg-bull px-4 font-semibold text-white hover:!bg-bull hover:!text-white hover:brightness-110"
+                    className="btn btn-bull px-4"
                     title="วางแผน BUY (กด B)"
                   >
                     <span>BUY</span>
-                    <kbd className="rounded bg-black/25 px-1 py-0.2 font-mono text-[10px] text-white/90">B</kbd>
+                    <kbd className="kbd-key">B</kbd>
                   </button>
                   <button
                     onClick={() => choose('short')}
-                    className="btn border-bear bg-bear px-4 font-semibold text-white hover:!bg-bear hover:!text-white hover:brightness-110"
+                    className="btn btn-bear px-4"
                     title="วางแผน SELL (กด S)"
                   >
                     <span>SELL</span>
-                    <kbd className="rounded bg-black/25 px-1 py-0.2 font-mono text-[10px] text-white/90">S</kbd>
+                    <kbd className="kbd-key">S</kbd>
                   </button>
                   <button
                     onClick={() => reveal(true)}
@@ -571,7 +571,7 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
                     title="ไม่เทรด — ดูเฉลยทันที (กด N หรือ X)"
                   >
                     <span>ไม่เทรด</span>
-                    <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">N/X</kbd>
+                    <kbd className="kbd-key">N/X</kbd>
                   </button>
                 </>
               )}
@@ -580,7 +580,7 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
                   <span className="px-2 text-xs text-muted">ลากเส้น SL / TP บนกราฟได้</span>
                   <button onClick={() => reveal(false)} className="btn btn-primary" title="ยืนยันแล้วเฉลย (กด Enter หรือ Space)">
                     <span>ยืนยันแล้วเฉลย</span>
-                    <kbd className="rounded bg-black/20 px-1 py-0.2 font-mono text-[10px] text-white">Enter</kbd>
+                    <kbd className="kbd-key">Enter</kbd>
                   </button>
                   <button
                     onClick={() => {
@@ -591,7 +591,7 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
                     title="ยกเลิกการวางออเดอร์ (กด Esc)"
                   >
                     <span>ยกเลิก</span>
-                    <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">Esc</kbd>
+                    <kbd className="kbd-key">Esc</kbd>
                   </button>
                 </>
               )}
@@ -621,7 +621,7 @@ export default function QuickReplay({ modeSwitch }: { modeSwitch: ReactNode }) {
                   </div>
                   <button onClick={() => void newRound()} className="btn btn-primary" title="ข้อต่อไป / สุ่มใหม่ (กด N หรือ Space)">
                     <span>ข้อต่อไป</span>
-                    <kbd className="rounded bg-black/20 px-1 py-0.2 font-mono text-[10px] text-white">Space</kbd>
+                    <kbd className="kbd-key">Space</kbd>
                     <Icon name="right" size={14} />
                   </button>
                 </>

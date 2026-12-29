@@ -362,7 +362,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
     return (
       <div className="flex h-full min-w-0 flex-col">
         {/* Header แถบด้านบน */}
-        <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-panel px-6 py-2.5">
+        <header className="page-header flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 px-6 py-2.5">
           <div className="flex items-center gap-3">
             <div>
               <h1 className="text-[15px] font-semibold leading-tight text-fg">Journal</h1>
@@ -435,8 +435,8 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
 
         {preview}
         {bigImage && (
-          <div className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-6" onClick={() => setBigImage(null)}>
-            <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded border border-line" />
+          <div className="modal-backdrop fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center p-6" onClick={() => setBigImage(null)}>
+            <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded-xl border border-line-strong" style={{ boxShadow: 'var(--shadow-pop)' }} />
           </div>
         )}
       </div>
@@ -446,7 +446,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
   return (
     <div className="flex h-full min-w-0">
       {/* ── รายการ ─────────────────────────────────────────── */}
-      <aside className="flex w-[22rem] shrink-0 flex-col border-r border-line bg-panel">
+      <aside className="flex w-[22rem] shrink-0 flex-col border-r border-line bg-panel/85 backdrop-blur-md">
         <div className="space-y-4 border-b border-line px-5 py-4">
           <div className="flex items-center">
             <div>
@@ -544,7 +544,8 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
             <li key={e.id}>
               <button
                 onClick={() => select(e.id)}
-                className={`mb-0.5 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-hover ${selectedId === e.id ? 'bg-hover' : ''}`}
+                aria-current={selectedId === e.id ? 'true' : undefined}
+                className="list-item mb-0.5 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left"
               >
                 {e.practice?.decision === 'skip' ? (
                   <span className="badge w-12 justify-center bg-hover text-muted">ข้าม</span>
@@ -659,7 +660,14 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
                     <button
                       key={d}
                       onClick={() => set({ direction: d })}
-                      className={`flex-1 py-1 font-semibold ${draft.direction === d ? (d === 'long' ? 'bg-bull text-black' : 'bg-bear text-white') : 'text-muted hover:bg-hover'}`}
+                      aria-pressed={draft.direction === d}
+                      className={`flex-1 py-1 font-semibold ${
+                        draft.direction === d
+                          ? d === 'long'
+                            ? '!bg-bull/18 !text-bull !shadow-none'
+                            : '!bg-bear/18 !text-bear !shadow-none'
+                          : 'text-muted hover:bg-hover'
+                      }`}
                     >
                       {d === 'long' ? 'BUY' : 'SELL'}
                     </button>
@@ -823,8 +831,8 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
 
       {preview}
       {bigImage && (
-        <div className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-6" onClick={() => setBigImage(null)}>
-          <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded border border-line" />
+        <div className="modal-backdrop fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center p-6" onClick={() => setBigImage(null)}>
+          <img src={journalImageUrl(bigImage)} alt="" className="max-h-full max-w-full rounded-xl border border-line-strong" style={{ boxShadow: 'var(--shadow-pop)' }} />
         </div>
       )}
     </div>

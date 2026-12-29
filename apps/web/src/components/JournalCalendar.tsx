@@ -304,7 +304,7 @@ export function JournalCalendar({
       </div>
 
       {/* ── ตารางปฏิทิน (Month Grid) ───────────────────────────────── */}
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel p-3 shadow-sm">
+      <div className="card overflow-x-auto p-3.5">
         <div className="min-w-[720px]">
           {/* Header แถววันในสัปดาห์ */}
           <div className="grid grid-cols-8 gap-1.5 pb-2 border-b border-line text-center text-xs font-semibold text-muted">

@@ -329,24 +329,33 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
           </Note>
         )}
 
-        {rows.length > 0 && (
-          <div className="card flex flex-wrap items-start gap-x-10 gap-y-4 px-6 py-5">
-            <div>
-              <div className="text-xs text-muted">มูลค่าพอร์ต</div>
-              <div className="text-[28px] font-semibold leading-tight tracking-tight tabular-nums text-fg">{usd(total.value)}</div>
-              {rate !== null && <div className="text-xs tabular-nums text-muted">≈ {thb(total.value * rate)}</div>}
+        {rows.length > 0 && (() => {
+          const formatted = usd(total.value);
+          const dot = formatted.indexOf('.');
+          const whole = dot >= 0 ? formatted.slice(0, dot) : formatted;
+          const dec = dot >= 0 ? formatted.slice(dot) : '';
+          return (
+            <div className="card flex flex-wrap items-start gap-x-8 gap-y-4 px-6 py-5">
+              <div className="border-r border-line pr-8">
+                <div className="text-xs text-muted">มูลค่าพอร์ต</div>
+                <div className="font-mono text-[28px] font-semibold leading-tight tracking-tight tabular-nums text-fg">
+                  {whole}
+                  {dec && <span className="text-faint">{dec}</span>}
+                </div>
+                {rate !== null && <div className="font-mono text-xs tabular-nums text-muted">≈ {thb(total.value * rate)}</div>}
+              </div>
+              <Stat label="กำไร/ขาดทุน" value={usd(total.pnl)} sub={total.unchecked ? `${total.pnl === null ? '' : `${pct(total.pnlPct)} · `}ยังไม่รวม ${total.unchecked} ตัวที่ต้องตรวจ` : pct(total.pnlPct)} tone={total.pnl === null ? undefined : total.pnl >= 0 ? 'up' : 'down'} />
+              <Stat label="วันนี้" value={usd(total.day)} tone={total.day >= 0 ? 'up' : 'down'} />
+              {total.dca + total.dcaThb > 0 && (
+                <Stat
+                  label="DCA ต่อเดือน"
+                  value={total.dcaThb === 0 ? usd(total.dca) : [total.dca > 0 && usd(total.dca), thb(total.dcaThb)].filter(Boolean).join(' + ')}
+                  sub={rate === null ? undefined : `≈ ${thb(total.dca * rate)}`}
+                />
+              )}
             </div>
-            <Stat label="กำไร/ขาดทุน" value={usd(total.pnl)} sub={total.unchecked ? `${total.pnl === null ? '' : `${pct(total.pnlPct)} · `}ยังไม่รวม ${total.unchecked} ตัวที่ต้องตรวจ` : pct(total.pnlPct)} tone={total.pnl === null ? undefined : total.pnl >= 0 ? 'up' : 'down'} />
-            <Stat label="วันนี้" value={usd(total.day)} tone={total.day >= 0 ? 'up' : 'down'} />
-            {total.dca + total.dcaThb > 0 && (
-              <Stat
-                label="DCA ต่อเดือน"
-                value={total.dcaThb === 0 ? usd(total.dca) : [total.dca > 0 && usd(total.dca), thb(total.dcaThb)].filter(Boolean).join(' + ')}
-                sub={rate === null ? undefined : `≈ ${thb(total.dca * rate)}`}
-              />
-            )}
-          </div>
-        )}
+          );
+        })()}
 
         <WatchIssues rows={rows} busy={busy} onFix={(id, patch) => void run(() => updateWatch(id, patch))} onEdit={setEditId} />
 
@@ -414,18 +423,18 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
                 return (
                   <tr key={r.id} className="align-top">
                     <td className="pl-5">
-                      <span className="tabular-nums font-semibold text-fg">{r.symbol}</span>
+                      <span className="font-mono font-semibold tabular-nums text-fg">{r.symbol}</span>
                       <EarningsBadge t={r.earnings} />
                       {r.note && <div className="max-w-[10rem] truncate text-[11px] text-faint" title={r.note}>{r.note}</div>}
                     </td>
                     {m ? (
                       <>
-                        <td className="text-right tabular-nums">{m.close.toFixed(2)}</td>
-                        <td className={`text-right tabular-nums ${tone(m.change1d)}`}>{pct(m.change1d)}</td>
-                        <td className={`text-right tabular-nums ${tone(m.change1m)}`}>{pct(m.change1m)}</td>
-                        <td className={`text-right tabular-nums ${tone(m.changeYtd)}`}>{pct(m.changeYtd)}</td>
-                        <td className={`text-right tabular-nums ${tone(m.change1y)}`}>{pct(m.change1y)}</td>
-                        <td className="text-right tabular-nums text-muted">{pct(m.fromHigh52Pct)}</td>
+                        <td className="text-right font-mono tabular-nums">{m.close.toFixed(2)}</td>
+                        <td className={`text-right font-mono tabular-nums ${tone(m.change1d)}`}>{pct(m.change1d)}</td>
+                        <td className={`text-right font-mono tabular-nums ${tone(m.change1m)}`}>{pct(m.change1m)}</td>
+                        <td className={`text-right font-mono tabular-nums ${tone(m.changeYtd)}`}>{pct(m.changeYtd)}</td>
+                        <td className={`text-right font-mono tabular-nums ${tone(m.change1y)}`}>{pct(m.change1y)}</td>
+                        <td className="text-right font-mono tabular-nums text-muted">{pct(m.fromHigh52Pct)}</td>
                         <td className="pl-3">
                           {[
                             ['50', m.sma50],

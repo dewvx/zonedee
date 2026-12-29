@@ -277,18 +277,18 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
                 {rows.map((r) => (
                   <tr key={r.symbol} className={r.scan && !r.scan.passes ? 'opacity-50' : ''}>
                     <td className="pl-5">
-                      <span className="tabular-nums font-semibold text-fg">{r.symbol}</span>{' '}
+                      <span className="font-mono font-semibold tabular-nums text-fg">{r.symbol}</span>{' '}
                       <span className="text-[11px] text-faint">{r.name !== r.symbol ? r.name : ''}</span>
                     </td>
                     {r.scan ? (
                       <>
-                        <td className="text-right tabular-nums">{r.scan.close.toFixed(2)}</td>
-                        <td className={`text-right tabular-nums ${r.scan.changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct(r.scan.changePct)}</td>
-                        <td className="text-right tabular-nums text-muted">{pct(r.scan.gapPct)}</td>
-                        <td className={`text-right tabular-nums ${r.scan.relVolume >= o.minRelVolume ? 'text-warn' : ''}`}>{r.scan.relVolume.toFixed(1)}</td>
-                        <td className="text-right tabular-nums text-muted">{money(r.scan.avgDollarVolume)}</td>
-                        <td className="text-right tabular-nums text-muted">{money(r.marketCap)}</td>
-                        <td className="text-right tabular-nums text-muted">{pct(r.scan.fromPriorHighPct)}</td>
+                        <td className="text-right font-mono tabular-nums">{r.scan.close.toFixed(2)}</td>
+                        <td className={`text-right font-mono tabular-nums ${r.scan.changePct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct(r.scan.changePct)}</td>
+                        <td className="text-right font-mono tabular-nums text-muted">{pct(r.scan.gapPct)}</td>
+                        <td className={`text-right font-mono tabular-nums ${r.scan.relVolume >= o.minRelVolume ? 'text-warn' : ''}`}>{r.scan.relVolume.toFixed(1)}</td>
+                        <td className="text-right font-mono tabular-nums text-muted">{money(r.scan.avgDollarVolume)}</td>
+                        <td className="text-right font-mono tabular-nums text-muted">{money(r.marketCap)}</td>
+                        <td className="text-right font-mono tabular-nums text-muted">{pct(r.scan.fromPriorHighPct)}</td>
                         <td className="whitespace-nowrap pl-3 text-xs tabular-nums text-muted">
                           {r.scan.levels?.supports[0] ? (
                             <span title={`แนวรับ ${r.scan.levels.supports[0].price.toFixed(2)}`}>

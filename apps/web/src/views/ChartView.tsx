@@ -600,19 +600,19 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
     const fmt = (v: number) => v.toFixed(priceDigits);
     if (plan.entry !== null) {
       const lotText = position?.valid ? ` · ${position.lots} ${contract?.spec.unit === 'share' ? 'หุ้น' : 'lot'}` : '';
-      lines.push({ id: 'entry', price: plan.entry, color: '#8792a6', title: `Entry${lotText}`, draggable: true });
+      lines.push({ id: 'entry', price: plan.entry, color: pal.text, title: `Entry${lotText}`, draggable: true });
     }
     if (plan.sl !== null) {
       const loss = position?.valid ? ` −${position.actualRisk.toFixed(2)} ${accountCur}` : '';
-      lines.push({ id: 'sl', price: plan.sl, color: '#e5485f', title: `SL ${fmt(plan.sl)}${loss}`, draggable: true });
+      lines.push({ id: 'sl', price: plan.sl, color: pal.bear, title: `SL ${fmt(plan.sl)}${loss}`, draggable: true });
     }
     if (plan.tp !== null) {
       const gain = position?.valid && position.profit !== null ? ` +${position.profit.toFixed(2)} ${accountCur}` : '';
       const rr = position?.rr ? ` · 1:${position.rr.toFixed(2)}` : '';
-      lines.push({ id: 'tp', price: plan.tp, color: '#20a874', title: `TP ${fmt(plan.tp)}${gain}${rr}`, draggable: true });
+      lines.push({ id: 'tp', price: plan.tp, color: pal.bull, title: `TP ${fmt(plan.tp)}${gain}${rr}`, draggable: true });
     }
     return lines;
-  }, [toolOpen, plan, position, priceDigits, contract, accountCur, levelLines]);
+  }, [toolOpen, plan, position, priceDigits, contract, accountCur, levelLines, pal]);
 
   // กล่องกำไร/ขาดทุนแบบ position tool ของ TradingView
   const chartOverlays = useMemo<OverlayItem[]>(() => {

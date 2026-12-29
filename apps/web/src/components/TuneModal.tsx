@@ -134,11 +134,11 @@ export function TuneModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-12 backdrop-blur-[2px] sm:pt-16"
+      className="modal-backdrop fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 sm:pt-16"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl"
+        className="modal-panel flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* หัว modal */}

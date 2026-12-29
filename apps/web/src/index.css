@@ -65,6 +65,7 @@
   --c-nav-indicator: #e2e8ff;
   --c-nav-indicator-glow: 0 0 8px rgba(226, 232, 255, 0.8);
   --c-topbar-bg: rgba(15, 16, 22, 0.82);
+  --c-scrim: rgba(5, 6, 10, 0.72);
   --shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.72);
 }
 
@@ -100,6 +101,7 @@
   --c-nav-indicator: #4f46e5;
   --c-nav-indicator-glow: 0 0 8px rgba(79, 70, 229, 0.45);
   --c-topbar-bg: rgba(255, 255, 255, 0.84);
+  --c-scrim: rgba(15, 23, 42, 0.36);
   --shadow-pop: 0 14px 36px -12px rgb(15 23 42 / 0.18);
 }
 
@@ -207,6 +209,77 @@ input[type='radio'] {
     background: var(--c-field);
     border: 1px solid var(--c-line-strong);
     color: var(--c-faint);
+  }
+
+  /* กล่อง Modal แบบกระจกฝ้า Fey × Quantix */
+  .modal-backdrop {
+    background: var(--c-scrim);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .modal-panel {
+    background: var(--c-panel);
+    border: 1px solid var(--c-line-strong);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-pop), var(--c-specular);
+  }
+
+  /* แถวรายการใน sidebar ของแต่ละหน้า */
+  .list-item {
+    border: 1px solid transparent;
+    transition: background-color 140ms, border-color 140ms, color 140ms, box-shadow 140ms;
+  }
+  .list-item:hover {
+    background: var(--c-hover);
+  }
+  .list-item[aria-current='true'] {
+    background: var(--c-nav-active-bg);
+    border-color: var(--c-nav-active-border);
+    color: var(--c-fg);
+    box-shadow: var(--c-specular);
+  }
+
+  /* กล่อง KPI ย่อยแบบ Bento */
+  .stat-tile {
+    background: color-mix(in srgb, var(--c-field) 65%, var(--c-panel));
+    border: 1px solid var(--c-line);
+    border-radius: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    box-shadow: var(--c-specular);
+  }
+
+  /* ปุ่ม BUY / SELL แบบ semantic (อ่านชัดทั้งมืดและสว่าง) */
+  .btn-bull {
+    background: color-mix(in srgb, var(--c-bull) 18%, var(--c-panel));
+    border-color: color-mix(in srgb, var(--c-bull) 48%, transparent);
+    color: var(--c-bull);
+    font-weight: 600;
+  }
+  .btn-bull:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-bull) 28%, var(--c-panel));
+    border-color: var(--c-bull);
+    color: var(--c-bull);
+  }
+  .btn-bull kbd {
+    background: color-mix(in srgb, var(--c-bull) 18%, transparent);
+    color: var(--c-bull);
+    border-color: color-mix(in srgb, var(--c-bull) 32%, transparent);
+  }
+  .btn-bear {
+    background: color-mix(in srgb, var(--c-bear) 18%, var(--c-panel));
+    border-color: color-mix(in srgb, var(--c-bear) 48%, transparent);
+    color: var(--c-bear);
+    font-weight: 600;
+  }
+  .btn-bear:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-bear) 28%, var(--c-panel));
+    border-color: var(--c-bear);
+    color: var(--c-bear);
+  }
+  .btn-bear kbd {
+    background: color-mix(in srgb, var(--c-bear) 18%, transparent);
+    color: var(--c-bear);
+    border-color: color-mix(in srgb, var(--c-bear) 32%, transparent);
   }
 
   .btn {

@@ -151,7 +151,8 @@ export default function AlertsView({ onEventsSeen }: { onEventsSeen?: (lastId: n
         subtitle={
           status ? (
             <span className="flex flex-wrap gap-x-4">
-              <span className={status.engine.running ? 'text-ok' : 'text-faint'}>
+              <span className={`inline-flex items-center gap-1.5 ${status.engine.running ? 'text-ok' : 'text-faint'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${status.engine.running ? 'bg-ok' : 'bg-faint'}`} style={status.engine.running ? { boxShadow: '0 0 6px var(--c-ok)' } : undefined} />
                 {status.engine.running ? 'ตัวตรวจทำงานอยู่' : 'ตัวตรวจหยุดอยู่'}
               </span>
               <span>ตรวจล่าสุด {status.engine.lastTick ? formatThaiTime(status.engine.lastTick, false) : '—'}</span>
@@ -207,7 +208,7 @@ export default function AlertsView({ onEventsSeen }: { onEventsSeen?: (lastId: n
 
       <div className="flex min-h-0 flex-1">
         {/* กฎ */}
-        <section className="w-[28rem] shrink-0 space-y-3 overflow-y-auto border-r border-line p-5">
+        <section className="w-[28rem] shrink-0 space-y-3 overflow-y-auto border-r border-line bg-panel/80 p-5 backdrop-blur-md">
           {editing && d && (
             <div className="card space-y-3 border-accent/40 p-5">
               <div>

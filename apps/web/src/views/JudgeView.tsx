@@ -296,8 +296,8 @@ function Cards({ run }: { run: JudgeRunView }) {
         />
       )}
       {prompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-[2px]" onClick={() => setPrompt(null)}>
-          <div role="dialog" aria-label="ข้อความที่ AI เห็น" className="card flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-6" onClick={() => setPrompt(null)}>
+          <div role="dialog" aria-label="ข้อความที่ AI เห็น" className="modal-panel flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center border-b border-line px-5 py-3">
               <div>
                 <p className="text-sm font-semibold text-fg">ข้อความทั้งหมดที่ AI เห็น</p>
@@ -438,7 +438,7 @@ export default function JudgeView({ modeSwitch }: { modeSwitch: ReactNode }) {
           <Section title="ที่ทำมาแล้ว">
             <div className="-mx-2 space-y-0.5">
               {runs.map((r) => (
-                <button key={r.id} onClick={() => setSelected(r.id)} aria-current={r.id === run?.id} className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover ${r.id === run?.id ? 'bg-hover' : ''}`}>
+                <button key={r.id} onClick={() => setSelected(r.id)} aria-current={r.id === run?.id ? 'true' : undefined} className="list-item flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-fg-2">
                   <span className="min-w-0">
                     <span className="block font-medium text-fg">{runName(r)}</span>
                     <span className="block text-xs text-faint">{formatThaiTime(r.createdAt, false)}</span>
