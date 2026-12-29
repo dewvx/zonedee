@@ -385,3 +385,59 @@ describe('simulate — overnight swap', () => {
     expect(t.r).toBeCloseTo(2.0 - 0.0855);
   });
 });
+
+describe('simulate — ตัวกรองต้นทุน (maxCostRatio)', () => {
+  const flat = bars(Array.from({ length: 12 }, () => [100, 101, 99.4, 100] as [number, number, number, number]));
+
+  it('market: คิดจากราคาเปิดแท่งถัดไปรวม spread · เท่าเกณฑ์พอดี = เข้า เกินนิดเดียว = ไม่เข้า', () => {
+    // long เข้าที่ 100 + 0.3 = 100.3 → SL 97.3 ห่าง 3 = 10% พอดี
+    const at = simulate(flat, [long(0, 97.3, 110)], { tf: 'M15', spread: 0.3, maxCostRatio: 0.1 });
+    expect([at.trades.length, at.skipped, at.skippedCost]).toEqual([1, 0, 0]);
+    const over = simulate(flat, [long(0, 97.4, 110)], { tf: 'M15', spread: 0.3, maxCostRatio: 0.1 });
+    expect([over.trades.length, over.skipped, over.skippedCost]).toEqual([0, 1, 1]);
+    // short เข้าที่ bid 100 → SL 103 ห่าง 3
+    expect(simulate(flat, [short(0, 103, 90)], { tf: 'M15', spread: 0.3, maxCostRatio: 0.1 }).trades).toHaveLength(1);
+    expect(simulate(flat, [short(0, 102.9, 90)], { tf: 'M15', spread: 0.3, maxCostRatio: 0.1 }).skippedCost).toBe(1);
+  });
+
+  it('limit: คิดจากราคาที่ตั้งรอ · เท่าเกณฑ์พอดี = ตั้ง เกิน = ไม่ตั้ง', () => {
+    const limit = (sl: number) => long(0, sl, 110, { entryType: 'limit', entry: 99.8 });
+    const opts = { tf: 'M15' as const, spread: 0.3, maxCostRatio: 0.1 };
+    expect(simulate(flat, [limit(96.8)], opts).trades).toHaveLength(1);
+    const over = simulate(flat, [limit(96.9)], opts);
+    expect([over.trades.length, over.skipped, over.skippedCost]).toEqual([0, 1, 1]);
+  });
+
+  it('limit ที่ถูกกรองไม่จองช่อง → สัญญาณถัดไปยังเข้าได้', () => {
+    const waiting = long(0, 89.5, 110, { entryType: 'limit', entry: 90, expiryBars: 10 }); // ไม่มีวันถูกจับ แต่ SL แคบ
+    const next = long(2, 95, 110);
+    const free = simulate(flat, [waiting, next], { tf: 'M15', spread: 0.3 });
+    expect([free.trades.length, free.skipped, free.skippedCost]).toEqual([0, 2, 0]);
+    const filtered = simulate(flat, [waiting, next], { tf: 'M15', spread: 0.3, maxCostRatio: 0.1 });
+    expect(filtered.trades.map((t) => t.signalIndex)).toEqual([2]);
+    expect([filtered.skipped, filtered.skippedCost]).toEqual([1, 1]);
+  });
+
+  it('spread 0 หรือไม่รู้ spread → ไม่ตัดไม้', () => {
+    const tight = long(0, 99.3, 110);
+    expect(simulate(flat, [tight], { tf: 'M15', spread: 0, maxCostRatio: 0.1 }).skippedCost).toBe(0);
+    expect(simulate(flat, [tight], { tf: 'M15', maxCostRatio: 0.1 }).trades).toHaveLength(1);
+  });
+
+  it('ไม่ส่งค่า หรือ 0 → ผลเท่าเดิมทุกตัวเลข · ส่งค่า → เหลือเฉพาะไม้ที่ต้นทุนไม่เกิน', () => {
+    const data = generateSampleCandles({ count: 4000, timeframe: 'M15', startPrice: 2650, seed: 11 });
+    const sigs: Signal[] = [];
+    for (let i = 20; i < 3900; i += 30) sigs.push(long(i, data[i]!.close - 1 - (i % 7), data[i]!.close + 12));
+    const base = { tf: 'M15' as const, spread: 0.35, baselineRuns: 20 };
+    const plain = runBacktest(data, sigs, base);
+    expect(runBacktest(data, sigs, { ...base, maxCostRatio: 0 })).toEqual(plain);
+    expect(plain.skippedCost).toBe(0);
+
+    const res = runBacktest(data, sigs, { ...base, maxCostRatio: 0.1 });
+    expect(res.skippedCost).toBeGreaterThan(0);
+    expect(res.stats.trades).toBeGreaterThan(0);
+    expect(res.trades.every((t) => 0.35 / Math.abs(t.entry - t.sl) <= 0.1 + 1e-9)).toBe(true);
+    // การสุ่มเทียบใช้ระยะ SL ของไม้ที่ผ่านแล้ว และไม่กรองซ้ำ
+    expect(res.baseline).toEqual(randomBaseline(data, res.trades, { tf: 'M15', spread: 0.35 }, { runs: 20, seed: 42 }));
+  });
+});

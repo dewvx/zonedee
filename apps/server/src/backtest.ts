@@ -53,6 +53,8 @@ export interface BacktestRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  /** ข้ามไม้ที่ spread ÷ ระยะ SL เกินนี้ (0.1 = 10%) · ไม่ส่งหรือ 0 = ไม่กรอง */
+  maxCostRatio?: number;
   oosFraction?: number;
   baselineRuns?: number;
   seed?: number;
@@ -91,6 +93,8 @@ export interface CompareRow {
   strategyName: string;
   source: string;
   signals: number;
+  /** ข้ามเพราะต้นทุนเกิน maxCostRatio */
+  skippedCost: number;
   stats: Stats;
   outOfSample: Stats;
   percentile: number | null;
@@ -134,6 +138,7 @@ export interface MultiPairRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  maxCostRatio?: number;
   enableSwap?: boolean;
 }
 
@@ -241,6 +246,7 @@ function runOne(d: Loaded, req: BacktestRequest, strategyId: string, params?: Re
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
@@ -287,6 +293,7 @@ export function backtestCompare(store: CandleStore, cfg: SymbolConfig, req: Back
       strategyName: s.name,
       source: s.source,
       signals: signals.length,
+      skippedCost: result.skippedCost,
       stats: result.stats,
       outOfSample: result.outOfSample,
       percentile: result.baseline?.percentile ?? null,
@@ -315,6 +322,7 @@ export function backtestTune(store: CandleStore, cfg: SymbolConfig, req: TuneReq
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
@@ -359,6 +367,7 @@ export function backtestWalkForward(
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     trainDays: req.trainDays,
@@ -423,6 +432,7 @@ export function backtestMultiPair(
           tf: d.tf,
           spread: d.spread,
           maxBarsInTrade: req.maxBarsInTrade ?? 0,
+          maxCostRatio: req.maxCostRatio,
           fine: d.fine,
           swap: d.swap,
         },

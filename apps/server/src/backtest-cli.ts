@@ -5,7 +5,7 @@
  *   npm run backtest -- --symbol XAUUSD --tf M15 --all              เทียบทุกท่า
  *   npm run backtest -- --list                                      ดูรายชื่อท่า + ค่าที่ปรับได้
  *   ตัวเลือกเพิ่ม: --param entryLevel=0.786 (ซ้ำได้) · --spread 35 (points) · --from 2026-09-01 · --to 2026-10-01
- *                --risk 1 · --balance 1000 · --swing 3 · --trades (พิมพ์ทุกเทรด)
+ *                --max-cost 10 (ข้ามไม้ที่ spread เกิน 10% ของระยะ SL) · --risk 1 · --balance 1000 · --swing 3 · --trades (พิมพ์ทุกเทรด)
  */
 import { parseArgs } from 'node:util';
 import type { ParamValue, Stats } from '@zonedee/core';
@@ -24,6 +24,7 @@ const { values } = parseArgs({
     list: { type: 'boolean', default: false },
     param: { type: 'string', multiple: true, short: 'p' },
     spread: { type: 'string' },
+    'max-cost': { type: 'string' },
     from: { type: 'string' },
     to: { type: 'string' },
     risk: { type: 'string' },
@@ -60,6 +61,7 @@ if (values.help) {
   --multipair              จำลองพอร์ตโฟลิโอหลายคู่เงินพร้อมกัน
   --symbols <s1,s2,...>    คู่เงินสำหรับ Multi-Pair (เช่น XAUUSD,EURUSD,GBPUSD)
   --spread <points>        สเปรด (points)
+  --max-cost <pct>         ข้ามไม้ที่ spread เกินกี่ % ของระยะ SL เช่น 10 (ไม่ใส่ = ไม่กรอง · ช่วยให้เสียน้อยลง ไม่ได้ทำให้ท่ากำไร)
   --risk <pct>             ความเสี่ยงต่อไม้ (% ของพอร์ต เช่น 1)
   --balance <amount>       เงินทุนเริ่มต้น (เช่น 1000)
   --no-swap                ปิดการคิดค่า Swap ข้ามคืน
@@ -104,6 +106,12 @@ for (const kv of values.grid ?? []) {
   customGrid[k] = vals.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
+const maxCost = values['max-cost'] === undefined ? undefined : Number(values['max-cost']);
+if (maxCost !== undefined && !(maxCost >= 0)) {
+  console.error(`--max-cost ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป (ได้ ${values['max-cost']})`);
+  process.exit(1);
+}
+
 const req = {
   symbol: cfg.symbol,
   tf: values.tf!,
@@ -113,6 +121,7 @@ const req = {
   from: date(values.from),
   to: date(values.to),
   spreadPoints: values.spread !== undefined ? Number(values.spread) : undefined,
+  maxCostRatio: maxCost === undefined ? undefined : maxCost / 100,
   riskPct: values.risk ? Number(values.risk) : undefined,
   initialBalance: values.balance ? Number(values.balance) : undefined,
   enableSwap: !values['no-swap'],
@@ -150,6 +159,7 @@ try {
       cfg: req.cfg,
       from: req.from,
       to: req.to,
+      maxCostRatio: req.maxCostRatio,
       riskPct: req.riskPct,
       initialBalance: req.initialBalance,
       enableSwap: req.enableSwap,
@@ -197,7 +207,7 @@ try {
     const { meta, result } = backtestOne(store, cfg, req);
     const swapInfo = meta.swapLong !== undefined ? ` · swap long ${meta.swapLong}/short ${meta.swapShort} pt` : '';
     console.log(`\n${meta.strategyName} · ${meta.symbol} ${meta.tf} · ${meta.bars.toLocaleString()} แท่ง (${day(meta.from)} → ${day(meta.to)} UTC)`);
-    console.log(`spread ${meta.spreadPoints} pt${swapInfo} · M1 แยก SL/TP: ${meta.fineData ? 'มี' : 'ไม่มี (นับเป็น SL)'} · สัญญาณ ${meta.signals} (ข้าม ${result.skipped}) · ${meta.durationMs} ms\n`);
+    console.log(`spread ${meta.spreadPoints} pt${swapInfo} · M1 แยก SL/TP: ${meta.fineData ? 'มี' : 'ไม่มี (นับเป็น SL)'} · สัญญาณ ${meta.signals} (ข้าม ${result.skipped}${req.maxCostRatio ? ` · เพราะต้นทุน ${result.skippedCost}` : ''}) · ${meta.durationMs} ms\n`);
     const swapStat = result.stats.totalSwapR ? ` (หัก swap ${f(result.stats.totalSwapR, 2)}R)` : '';
     console.log(`ทั้งหมด      ${line(result.stats)}${swapStat}`);
     console.log(`in-sample    ${line(result.inSample)}`);

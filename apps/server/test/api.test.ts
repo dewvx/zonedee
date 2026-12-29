@@ -267,6 +267,37 @@ describe('backtest API', () => {
     expect(body.result.portfolioStats).toBeDefined();
   });
 
+  it('maxCostRatio ใช้กับทุกวิธีทดสอบ: เข้มมาก = ไม่เหลือไม้ และบอกว่าข้ามเพราะต้นทุน', async () => {
+    seed();
+    const send = async (path: string, extra: Json) => {
+      const res = await fetch(`${base}/api/backtest${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ symbol: 'XAUUSD', tf: 'M5', strategy: 'ema-cross', baselineRuns: 0, topBaselineRuns: 0, ...extra }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as Json;
+    };
+    for (const maxCostRatio of [undefined, 0.0001]) {
+      const strict = maxCostRatio !== undefined;
+      const one = await send('', { maxCostRatio });
+      const all = await send('', { strategy: 'all', maxCostRatio });
+      const tune = await send('/tune', { grid: { rr: [1.5, 2] }, maxCostRatio });
+      const wf = await send('/walk-forward', { windowsCount: 3, maxCostRatio });
+      const mp = await send('/multi-pair', { symbols: ['XAUUSD'], maxCostRatio });
+      const counts = [
+        one.result.stats.trades,
+        Math.max(...all.rows.map((r: Json) => r.stats.trades)),
+        Math.max(...tune.rows.map((r: Json) => r.tradesCount)),
+        wf.result.combinedInSampleStats.trades,
+        mp.result.portfolioStats.trades,
+      ];
+      for (const n of counts) strict ? expect(n).toBe(0) : expect(n).toBeGreaterThan(0);
+      expect(one.result.skippedCost > 0).toBe(strict);
+      expect(all.rows.some((r: Json) => r.skippedCost > 0)).toBe(strict);
+    }
+  });
+
 });
 
 describe('GET /api/candles?after', () => {

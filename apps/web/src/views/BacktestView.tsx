@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DEFAULTS, type BaselineResult, type ParamValue, type Stats, type Timeframe, type Trade, type TuningGrid } from '@zonedee/core';
+import { COST_LIMIT, DEFAULTS, type BaselineResult, type ParamValue, type Stats, type Timeframe, type Trade, type TuningGrid } from '@zonedee/core';
 import {
   fetchStrategies,
   fetchSymbols,
@@ -41,6 +41,8 @@ interface BtSettings {
   oosPct: number;
   baselineRuns: number;
   maxBarsInTrade: number;
+  /** ข้ามไม้ที่ spread เกินกี่ % ของระยะ SL (0 = ไม่กรอง) */
+  maxCostPct: number;
   enableSwap: boolean;
   swapLong: number | null;
   swapShort: number | null;
@@ -61,6 +63,7 @@ const DEFAULT_BT: BtSettings = {
   oosPct: 30,
   baselineRuns: 200,
   maxBarsInTrade: 0,
+  maxCostPct: COST_LIMIT * 100,
   enableSwap: true,
   swapLong: null,
   swapShort: null,
@@ -253,6 +256,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
         riskPct: s.riskPct,
         initialBalance: s.balance,
         maxBarsInTrade: s.maxBarsInTrade,
+        maxCostRatio: s.maxCostPct / 100,
         enableSwap: s.enableSwap,
       });
       setMpResult(res);
@@ -278,6 +282,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
     riskPct: s.riskPct,
     initialBalance: s.balance,
     maxBarsInTrade: s.maxBarsInTrade,
+    maxCostRatio: s.maxCostPct / 100,
     oosFraction: s.oosPct / 100,
     baselineRuns: s.baselineRuns,
     enableSwap: s.enableSwap,
@@ -374,6 +379,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
             riskPct: nextS.riskPct,
             initialBalance: nextS.balance,
             maxBarsInTrade: nextS.maxBarsInTrade,
+            maxCostRatio: nextS.maxCostPct / 100,
             oosFraction: nextS.oosPct / 100,
             baselineRuns: nextS.baselineRuns,
             enableSwap: nextS.enableSwap,
@@ -578,6 +584,18 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
               <input type="number" min={0} value={s.maxBarsInTrade} onChange={(e) => update({ maxBarsInTrade: Math.max(0, e.target.valueAsNumber || 0) })} className="field tabular-nums" />
             </Field>
           </div>
+          <Field label="ข้ามไม้ที่ต้นทุนเกิน (% ของระยะ SL)" title="ต้นทุน = spread ÷ ระยะจากราคาเข้าถึง SL · 0 = ไม่กรอง">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step="any"
+              value={s.maxCostPct}
+              onChange={(e) => update({ maxCostPct: Math.min(100, Math.max(0, e.target.valueAsNumber || 0)) })}
+              className="field tabular-nums"
+            />
+          </Field>
+          <p className="text-xs leading-relaxed text-faint">ช่วยให้เสียน้อยลง ไม่ได้ทำให้ท่ากำไร · ใส่ 0 = ปิด</p>
           <div className="border-t border-line/60 pt-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-fg">คิด Swap ข้ามคืน</span>
@@ -694,6 +712,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
                       <td className="pl-5">
                         <span className="font-medium text-fg">{row.strategyName}</span>
                         <span className="ml-2 text-xs text-faint">{row.source}</span>
+                        {row.skippedCost > 0 && <span className="block text-xs text-faint">ข้ามเพราะต้นทุน {row.skippedCost} ไม้</span>}
                       </td>
                       <td className="text-right tabular-nums">{row.stats.trades}</td>
                       <td className="text-right tabular-nums">{row.stats.trades ? fmtPct(row.stats.winRate) : '-'}</td>
@@ -1158,6 +1177,7 @@ export default function BacktestView({ onOpenChart }: { onOpenChart?: (symbol: s
                       ['ข้อมูล', `${single.meta.bars.toLocaleString()} แท่ง`],
                       ['ช่วง', `${single.meta.from ? formatThaiDate(single.meta.from) : ''} – ${single.meta.to ? formatThaiDate(single.meta.to) : ''}`],
                       ['สัญญาณ', `${single.meta.signals} (ข้าม ${r.skipped})`],
+                      ...(r.skippedCost > 0 ? [['ข้ามเพราะต้นทุน', `${r.skippedCost} ไม้`] as [string, string]] : []),
                       ['spread', `${single.meta.spreadPoints} pt`],
                       ['swap', single.meta.swapLong !== undefined ? `Buy ${single.meta.swapLong} / Sell ${single.meta.swapShort} pt` : 'ไม่คิด'],
                       ['แยก SL/TP ด้วย M1', single.meta.fineData ? 'มี' : 'ไม่มี'],
