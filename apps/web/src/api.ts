@@ -1,4 +1,8 @@
 import type {
+  JudgeCheckId,
+  JudgeScore,
+  PilotReport,
+  JUDGE,
   DcaResult,
   DcaSummary,
   KeyLevels,
@@ -656,3 +660,67 @@ export const fetchLearnQuestion = (lesson: LessonId, variant?: string, seed?: nu
   return request<LearnQuestionResponse>(`/api/learn/question?${p}`);
 };
 export const recordLearnAnswer = (a: { lesson: LessonId; correct: boolean | null; detail: string }) => postJson<LessonState[]>('/api/learn/answers', a);
+
+// ── AI ตรวจไม้ (apps/server/src/judge/service.ts) ────────────────────────
+export type JudgeRunStatus = 'running' | 'waiting' | 'paused' | 'passed' | 'failed' | 'unknown' | 'no-better' | 'void';
+export interface JudgeRunView {
+  id: string;
+  kind: 'pilot' | 'exam';
+  round: number;
+  createdAt: number;
+  finishedAt: number | null;
+  status: JudgeRunStatus;
+  version: string;
+  model: string;
+  note: string | null;
+  usageBefore: string | null;
+  usageAfter: string | null;
+  progress: { done: number; total: number; unusable: number };
+  avgMs: number | null;
+  agyVersions: string[];
+  report: PilotReport | null;
+  rules: { pilot: typeof JUDGE.pilot; exam: typeof JUDGE.exam };
+  score: JudgeScore | null;
+  profit: 'yes' | 'no' | 'unclear' | null;
+}
+export interface JudgeOverview {
+  disclaimer: string;
+  model: string | null;
+  version: string | null;
+  step: string | null;
+  pausing: boolean;
+  lastError: string | null;
+  blocked: { pilot: string | null; exam: string | null; resume: string | null };
+  calls: { pilot: number; exam: number };
+  runs: JudgeRunView[];
+}
+export interface JudgeCardData {
+  id: string;
+  symbol: string;
+  strategy: string;
+  strategyName: string;
+  time: number;
+  direction: 'long' | 'short';
+  entryType: 'market' | 'limit';
+  entry: number;
+  sl: number;
+  tp: number;
+  status: 'ok' | 'unusable';
+  answer: {
+    checks: Record<JudgeCheckId, { view: 'for' | 'against' | 'unclear'; note: string }>;
+    mainReason: string;
+    strongestAgainst: string;
+    decision: 'enter' | 'skip';
+    confidence: number;
+  } | null;
+  errors: string[];
+  guess: { symbol: string; year: number } | null;
+  /** null = ขั้นลอง (ห้ามดูผลแพ้ชนะ) */
+  result: { fillPrice: number; entryTime: number; exitTime: number; exitPrice: number; exitReason: string; r: number } | null;
+}
+export const fetchJudge = () => request<JudgeOverview>('/api/judge');
+export const startJudge = (kind: 'pilot' | 'exam') => postJson<JudgeOverview>(`/api/judge/${kind}`, {});
+export const pauseJudge = () => postJson<JudgeOverview>('/api/judge/pause', {});
+export const resumeJudge = () => postJson<JudgeOverview>('/api/judge/resume', {});
+export const fetchJudgeItems = (runId: string) => request<JudgeCardData[]>(`/api/judge/runs/${runId}/items`);
+export const fetchJudgePrompt = (runId: string, itemId: string) => request<{ prompt: string }>(`/api/judge/runs/${runId}/prompt?item=${encodeURIComponent(itemId)}`);
