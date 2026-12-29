@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { SCAN_DEFAULTS, type ScanOptions, type ScanSignal, type Timeframe } from '@zonedee/core';
-import { addUserSymbol, fetchScanSources, runScan, type ScanResponse, type ScanSource } from '../api';
-import { formatThaiTime } from '../format';
+import { SCAN_DEFAULTS, type FilingKind, type ScanOptions, type ScanSignal, type Timeframe } from '@zonedee/core';
+import { addUserSymbol, fetchFilings, fetchScanSources, runScan, type FilingsRow, type ScanResponse, type ScanSource } from '../api';
+import { formatThaiDate, formatThaiTime } from '../format';
 import { Icon } from '../components/Icon';
 import { Empty, Field, Note, Section, SidePanel } from '../components/ui';
 
@@ -60,6 +60,43 @@ const SIGNAL_LABEL: Record<ScanSignal, { text: string; cls: string; help: string
 };
 const SIGNAL_ORDER: ScanSignal[] = ['volume', 'gap', 'breakout', 'bos', 'near-support', 'broke-resistance', 'broke-support'];
 
+const FILING_LABEL: Record<FilingKind, { text: string; cls: string; help: string }> = {
+  offering: { text: 'อาจเพิ่มทุน', cls: 'bg-bad/15 text-bad', help: 'ยื่นเรื่องขอขายหุ้น อาจเป็นหุ้นใหม่ (หุ้นเดิมถูกเจือจาง) หรือผู้ถือหุ้นเดิมขาย ต้องเปิดอ่าน' },
+  delist: { text: 'ถอนหุ้นจากตลาด', cls: 'bg-bad/15 text-bad', help: 'แจ้งถอนหลักทรัพย์ออกจากตลาด อาจเป็นแค่หลักทรัพย์บางตัวของบริษัท ต้องเปิดอ่าน' },
+  late: { text: 'ส่งงบช้า', cls: 'bg-warn/15 text-warn', help: 'บริษัทแจ้งว่าส่งงบไม่ทันกำหนด' },
+  event: { text: 'เหตุการณ์สำคัญ', cls: 'bg-accent/15 text-accent', help: 'บริษัทแจ้งเรื่องสำคัญ ดีหรือร้ายก็ได้ ต้องเปิดอ่าน' },
+  report: { text: 'งบออก', cls: 'bg-hover text-fg-2', help: 'งบรายไตรมาสหรือรายปี' },
+};
+/** ขอเอกสารทีละกี่ตัว — ป้ายจะได้ทยอยขึ้น */
+const FILINGS_CHUNK = 10;
+
+function Filings({ row }: { row: FilingsRow | undefined }) {
+  if (!row) return <span className="block text-[11px] text-faint">กำลังดูเอกสาร…</span>;
+  if (row.error)
+    return (
+      <span className="block text-[11px] text-warn" title={row.error}>
+        ดูเอกสารไม่ได้
+      </span>
+    );
+  if (row.notes.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {row.notes.map((n) => (
+        <a
+          key={n.kind}
+          href={n.url}
+          target="_blank"
+          rel="noreferrer"
+          title={`${n.form} ยื่น ${formatThaiDate(n.time)}${n.count > 1 ? ` (มี ${n.count} ฉบับในช่วงนี้)` : ''} · ${FILING_LABEL[n.kind].help}`}
+          className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] hover:underline ${FILING_LABEL[n.kind].cls}`}
+        >
+          {FILING_LABEL[n.kind].text}
+        </a>
+      ))}
+    </span>
+  );
+}
+
 const money = (v: number | null) =>
   v === null ? '-' : v >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : v.toFixed(0);
 const pct = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
@@ -88,6 +125,7 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
   const run = async () => {
     setRunning(true);
     setError(null);
+    setFilings({});
     try {
       setResult(
         await runScan({
@@ -128,6 +166,19 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
       ),
     [result, s.onlyPass, s.onlySignals, s.want],
   );
+  // เอกสาร SEC: ขอหลังสแกนเสร็จ เฉพาะแถวที่แสดงและยังไม่มี
+  const [filings, setFilings] = useState<Record<string, FilingsRow>>({});
+  useEffect(() => {
+    const want = rows.map((r) => r.symbol).filter((x) => !filings[x]).slice(0, FILINGS_CHUNK);
+    if (want.length === 0) return;
+    let stale = false;
+    void fetchFilings(want)
+      .catch((e: Error) => Object.fromEntries(want.map((x) => [x, { notes: [], error: e.message }])))
+      .then((got) => !stale && setFilings((c) => ({ ...c, ...got })));
+    return () => {
+      stale = true;
+    };
+  }, [rows, filings]);
   const hidden = (result?.rows.length ?? 0) - rows.length;
   const o = s.options;
   const num = (k: keyof ScanOptions, label: string, step = 1, help?: string) => (
@@ -252,7 +303,7 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
           </Empty>
         )}
         {result && (
-          <div className="card overflow-hidden">
+          <div className="card overflow-x-auto">
             <div className="border-b border-line px-5 py-3 text-xs text-muted">
               สแกน {result.rows.length} ตัว เมื่อ {formatThaiTime(result.scannedAt, false)}
               {hidden > 0 && ` · ซ่อน ${hidden} ตัวที่ไม่ผ่านตัวกรอง/ไม่มีสัญญาณที่เลือก`}
@@ -260,7 +311,9 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
             <table className="table">
               <thead>
                 <tr>
-                  <th className="pl-5">หุ้น</th>
+                  <th className="pl-5" title="ป้ายใต้ชื่อ = เอกสารที่บริษัทยื่นต่อ SEC ผ่าน Yahoo (อาจช้ากว่าจริง) กดเพื่ออ่าน · ไม่มีผลกับคะแนน">
+                    หุ้น · เอกสาร SEC
+                  </th>
                   <th className="text-right">ราคา</th>
                   <th className="text-right">วันนี้</th>
                   <th className="text-right">Gap</th>
@@ -279,6 +332,7 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
                     <td className="pl-5">
                       <span className="font-mono font-semibold tabular-nums text-fg">{r.symbol}</span>{' '}
                       <span className="text-[11px] text-faint">{r.name !== r.symbol ? r.name : ''}</span>
+                      <Filings row={filings[r.symbol]} />
                     </td>
                     {r.scan ? (
                       <>

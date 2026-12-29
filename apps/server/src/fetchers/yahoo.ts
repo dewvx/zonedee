@@ -1,5 +1,5 @@
 import YahooFinance from 'yahoo-finance2';
-import { TIMEFRAME_MS, bucketStart, type Candle, type FundamentalData, type Timeframe } from '@zonedee/core';
+import { TIMEFRAME_MS, bucketStart, type Candle, type Filing, type FundamentalData, type Timeframe } from '@zonedee/core';
 
 export interface YahooQuote {
   date: Date;
@@ -228,4 +228,30 @@ export async function yahooFundamentals(symbols: readonly string[]): Promise<Map
     if (!out.has(sUpper)) out.set(sUpper, {});
   }
   return out;
+}
+
+/** แปลงรายการเอกสาร SEC ของ Yahoo · ตัดแถวที่ไม่มีวันที่หรือลิงก์ไม่ใช่ https */
+export function mapYahooFilings(raw: readonly unknown[]): Filing[] {
+  return raw.flatMap((x) => {
+    const f = x as { type?: unknown; date?: unknown; edgarUrl?: unknown };
+    const time = Date.parse(`${String(f.date)}T00:00:00Z`);
+    if (typeof f.type !== 'string' || typeof f.edgarUrl !== 'string' || !f.edgarUrl.startsWith('https://') || !Number.isFinite(time)) return [];
+    return [{ time, form: f.type, url: f.edgarUrl }];
+  });
+}
+
+/** เอกสารที่ยื่นต่อ SEC — ผ่าน Yahoo จึงไม่ต้องให้ชื่อหรืออีเมลกับ SEC */
+export async function yahooFilings(symbol: string): Promise<Filing[]> {
+  client ??= new YahooFinance({ suppressNotices: ['yahooSurvey'] });
+  try {
+    // ไลบรารีรู้จักชื่อแบบฟอร์มไม่ครบ (เช่น NT 10-Q) จึงปิดการตรวจ แล้วตรวจเองใน mapYahooFilings
+    const res = (await client.quoteSummary(symbol, { modules: ['secFilings'] }, { validateResult: false })) as {
+      secFilings?: { filings?: unknown[] };
+    };
+    return mapYahooFilings(res.secFilings?.filings ?? []);
+  } catch (err) {
+    // ETF ไม่มีหมวดนี้ — ไม่ใช่ความผิดพลาด
+    if (/No fundamentals data/i.test((err as Error).message)) return [];
+    throw err;
+  }
 }

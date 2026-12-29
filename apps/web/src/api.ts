@@ -1,4 +1,5 @@
 import type {
+  FilingNote,
   JudgeCheckId,
   JudgeScore,
   PilotReport,
@@ -548,6 +549,14 @@ export interface ScanResponse {
 export const fetchScanSources = () => request<ScanSource[]>('/api/scan/sources');
 export const runScan = (req: { source: string; symbols?: string[]; count?: number; options?: Partial<ScanOptions> }) =>
   postJson<ScanResponse>('/api/scan', req);
+
+export interface FilingsRow {
+  notes: FilingNote[];
+  /** ดึงไม่ได้ (ไม่ใช่ "ไม่มีเอกสาร") */
+  error: string | null;
+}
+export const fetchFilings = (symbols: readonly string[]) =>
+  request<Record<string, FilingsRow>>(`/api/filings?symbols=${encodeURIComponent(symbols.join(','))}`);
 
 // ── แผนรายสัปดาห์ (agy + Discord) ─────────────────────────────────────
 

@@ -14,6 +14,7 @@ npm install          # ติดตั้งครั้งแรก (Node >= 22
 npm run fetch        # ดึงราคาลง data/zonedee.sqlite (ต่อจากของเดิม) — ดูตัวเลือกใน apps/server/src/fetch-cli.ts
 npm run backtest -- --tf M5 --strategy sk-fibo   # backtest จากข้อมูลใน DB (--all เทียบทุกท่า, --list ดูท่า, --max-cost 10 ข้ามไม้ต้นทุนสูง)
 npm run dev          # server (:3001) + web (:5173) พร้อมกัน
+npm run orb          # วัดท่าเบรกกรอบเปิดตลาดหุ้น US หลังหักค่า Dime (เก็บแท่ง 5 นาทีใน data/orb.sqlite แยกจากของแอป) · --no-fetch วัดจากที่มี
 npm run fix-time     # แก้เวลาของราคา MT5 เก่าในสำเนา + ตรวจ (ไม่แตะตัวจริง) · --check ตรวจอย่างเดียว · --apply สลับไฟล์ (ปิดแอปก่อน ต้องให้เจ้าของสั่ง)
 npm run restore      # ดูชุดสำรองข้อมูลผู้ใช้ · กู้คืน: ปิดแอปก่อน แล้วใส่ -- 2026-12-28
 npm test             # เทสต์ทุก workspace (vitest)
@@ -34,6 +35,8 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
   src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
   src/judge/         AI ตรวจไม้ (D23): packet (ข้อมูลปิดชื่อที่ AI เห็น), sample (สุ่มไม้), score (คะแนน เกณฑ์) · ค่าทั้งหมดใน JUDGE
+  src/journal/       ปฏิทิน + day-limit (ลิมิตรายวัน D27 เตือนอย่างเดียว)
+  src/research/      orb = วัดผลเท่านั้น ไม่ใช่ท่าในแอป (D29)
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), checkCost (ต้นทุนที่กรอกแปลกไหม), dca (ลองซื้อสะสมย้อนหลัง D22), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
 apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
@@ -57,6 +60,7 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/journal.ts     Journal (ตาราง journal + รูปใน data/journal/)
   src/alerts/        แจ้งเตือน: store (กฎ/เหตุการณ์), engine (ตรวจทุก 30 วิ เมื่อแท่งปิด), line (Messaging API)
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
+  src/filings.ts     เอกสาร SEC ผ่าน Yahoo + cache 30 นาที (D28) · ดึงไม่ได้ต้องบอกว่าดึงไม่ได้ ห้ามแสดงว่าไม่มี
   src/scanner.ts     สแกนหุ้น (Yahoo screener / หุ้นยอดนิยม 100 ตัว + D1 cache 10 นาที)
   src/watchlist.ts   watchlist ลงทุน + ตัวเลขพอร์ต + แนวรับต้าน + เป้า % · ต้นทุนเก็บเป็นดอลลาร์ต่อหุ้น ต้นทุนแปลกแค่ทัก ห้ามแก้ให้เอง
   src/mt5-time.ts    แก้เวลาของราคา MT5 เก่า: แก้ในสำเนา → ตรวจกับข่าว 08:30 นิวยอร์ก → สลับไฟล์ (fix-time-cli.ts) (D25)
