@@ -56,6 +56,15 @@ export function createAgy(opts: AgyOptions = {}): Agy {
   };
 }
 
+/** คำสั่งสั้นๆ ที่ไม่ถาม AI (รุ่น โควต้า) */
+const INFO_TIMEOUT_MS = 60_000;
+const info = (arg: string, o: AgyOptions) =>
+  exec(o.bin ?? 'agy', [...(o.prefixArgs ?? []), arg], tmpdir(), safeEnv(o.env ?? process.env), o.timeoutMs ?? INFO_TIMEOUT_MS).then((s) => s.trim());
+
+export const agyVersion = (o: AgyOptions = {}): Promise<string> => info('--version', o);
+/** โควต้าที่เหลือตามที่ agy บอก · อ่านไม่ได้ = null */
+export const agyUsage = (o: AgyOptions = {}): Promise<string | null> => info('usage', o).then((s) => s || null, () => null);
+
 function exec(bin: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });

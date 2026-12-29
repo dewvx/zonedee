@@ -1,7 +1,7 @@
 import { BANNED, WEEKLY } from './config';
 import type { SymbolDraft, SymbolFacts } from './types';
 
-interface Allowed {
+export interface Allowed {
   /** ราคาทั้งหมดใน data.json */
   prices: number[];
   /** ตัวเลขอื่น (%, RSI, จำนวนครั้งที่แตะ) */
@@ -44,6 +44,13 @@ const IGNORE: RegExp[] = [
   /(?<![\d.,])(?:14|26|40|50|52|200)\s*(?:วัน|สัปดาห์|แท่ง)/g,
 ];
 
+/** ตัวเลขในข้อความที่ไม่มีในข้อมูล (ปัดทศนิยมได้ ไม่นับวันที่ ชื่อ TF และจำนวนนับไม่เกิน 10) */
+export function unknownNumbers(text: string, allowed: Allowed): string[] {
+  let rest = text.replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50));
+  for (const re of IGNORE) rest = rest.replace(re, ' ');
+  return [...rest.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,+$/, '')).filter((raw) => !numberOk(raw, allowed));
+}
+
 /** ข้อความต้องไม่มีตัวเลขที่แต่งขึ้น คำชี้นำ หรือยาวเกินไป — คืนรายการข้อผิด */
 export function validateText(text: unknown, allowed: Allowed, where: string): string[] {
   if (typeof text !== 'string' || !text.trim()) return [`${where}: ไม่มีข้อความ`];
@@ -53,12 +60,7 @@ export function validateText(text: unknown, allowed: Allowed, where: string): st
     const hit = re.exec(text);
     if (hit) errors.push(`${where}: ห้ามใช้คำสั่งหรือคำชี้นำ "${hit[0]}"`);
   }
-  let rest = text.replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50));
-  for (const re of IGNORE) rest = rest.replace(re, ' ');
-  for (const m of rest.matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
-    const raw = m[0].replace(/,+$/, '');
-    if (!numberOk(raw, allowed)) errors.push(`${where}: ตัวเลข ${raw} ไม่มีในข้อมูล`);
-  }
+  for (const raw of unknownNumbers(text, allowed)) errors.push(`${where}: ตัวเลข ${raw} ไม่มีในข้อมูล`);
   return errors;
 }
 
