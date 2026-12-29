@@ -1,0 +1,41 @@
+# ตรวจโค้ดอัตโนมัติ: ทุก PR เข้า main และทุก push เข้า main
+# ไม่ใช้ secret ไม่แตะ MT5, data/, .env หรือ agy (เทสต์ใช้ตัวปลอมทั้งหมด)
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# push ซ้ำใน PR เดิม = ยกเลิกรอบเก่า · บน main ให้รันจบทุกรอบ
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # ได้ 22.x ล่าสุด (ต้อง >= 22.13 เพราะใช้ node:sqlite)
+          cache: npm
+
+      # เทสต์ของ tools/mt5 ข้ามตัวเองเงียบๆ ถ้าไม่มี Python จึงเช็กก่อนให้พังตรงนี้แทน
+      - name: Python ต้องมี
+        run: python3 --version
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
