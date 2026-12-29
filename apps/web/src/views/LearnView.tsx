@@ -92,7 +92,7 @@ export default function LearnView({ nav, today, onProgress, onOpenReplay, onOpen
 
   return (
     <div className="flex h-full min-w-0">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel/85 backdrop-blur-md">
         <div className="space-y-3 border-b border-line px-5 py-4">
           <div>
             <h1 className="text-[15px] font-semibold leading-tight text-fg">เรียนรู้</h1>
@@ -128,8 +128,8 @@ export default function LearnView({ nav, today, onProgress, onOpenReplay, onOpen
                   <button
                     key={l.id}
                     onClick={() => open(l.id)}
-                    aria-current={isOpen(l.id)}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition-colors hover:bg-hover ${isOpen(l.id) ? 'bg-hover text-fg' : 'text-fg-2'}`}
+                    aria-current={isOpen(l.id) ? 'true' : undefined}
+                    className={`list-item mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] ${isOpen(l.id) ? 'text-fg' : 'text-fg-2'}`}
                   >
                     <span className="min-w-0 flex-1 truncate">
                       <span className="mr-1.5 tabular-nums text-faint">{LESSONS.indexOf(l) + 1}</span>

@@ -30,8 +30,22 @@ const TABS = [
 ] as const satisfies readonly { id: string; icon: IconName; label: string; group: 'plan' | 'trade' | 'stock' }[];
 type TabId = (typeof TABS)[number]['id'];
 
+const GROUP_LABEL: Record<(typeof TABS)[number]['group'], string> = {
+  plan: 'ภาพรวม',
+  trade: 'เทรด Forex / ทอง',
+  stock: 'หุ้น US',
+};
+
 const TAB_KEY = 'zonedee:tab';
+const SIDEBAR_KEY = 'zonedee:sidebarCollapsed';
 const SEEN_KEY = 'zonedee:alertsSeen';
+function loadSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 const readSeen = () => {
   try {
     return Number(localStorage.getItem(SEEN_KEY) ?? 0) || 0;
@@ -51,6 +65,7 @@ function loadTab(): TabId {
 export default function App() {
   const theme = useTheme();
   const [tab, setTab] = useState<TabId>(loadTab);
+  const [collapsed, setCollapsed] = useState<boolean>(loadSidebarCollapsed);
   const [nav, setNav] = useState<ChartNav | null>(null);
   const [learnNav, setLearnNav] = useState<LearnNav | null>(null);
   const [journalKind, setJournalKind] = useState<JournalKind>('real');
@@ -61,6 +76,13 @@ export default function App() {
       /* ไม่เป็นไร */
     }
   }, [tab]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
+    } catch {
+      /* ไม่เป็นไร */
+    }
+  }, [collapsed]);
 
   // ── แจ้งเตือน: ป้ายตัวเลขบนเมนู + เด้งแจ้งเตือนของเครื่อง (ตอนเปิดแอปค้างไว้) ──
   const [unread, setUnread] = useState(0);
@@ -136,44 +158,94 @@ export default function App() {
 
   return (
     <div className="flex h-full bg-bg text-fg">
-      <nav className="flex w-[4.5rem] shrink-0 flex-col items-center border-r border-line bg-panel pb-3 pt-3">
-        <div className="mb-4" title="zonedee">
-          <Logo size={30} />
-        </div>
-        {TABS.map((t, k) => (
-          <div key={t.id} className="w-full px-1.5">
-            {k > 0 && TABS[k - 1]!.group !== t.group && <div className="mx-3 my-2 border-t border-line" />}
-            <button
-              onClick={() => {
-                if (t.id === 'learn') setLearnNav(null);
-                if (t.id === 'journal') setJournalKind('real');
-                setTab(t.id);
-              }}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className={`relative mb-0.5 flex w-full flex-col items-center gap-1 rounded-lg py-2 text-[11px] leading-none transition-colors ${
-                tab === t.id ? 'bg-accent/12 text-fg' : 'text-muted hover:bg-hover hover:text-fg'
-              }`}
-            >
-              {tab === t.id && <span className="absolute -left-1.5 top-2 bottom-2 w-[3px] rounded-r bg-accent" />}
-              <span className={`relative ${tab === t.id ? 'text-accent' : ''}`}>
-                <Icon name={t.icon} size={20} />
-                {t.id === 'alerts' && unread > 0 && (
-                  <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-bear px-1 text-center text-[10px] font-semibold leading-4 text-white">
-                    {unread > 9 ? '9+' : unread}
-                  </span>
-                )}
-                {t.id === 'learn' && todayLeft && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-accent" title="วันนี้ยังทำไม่ครบ" />}
-              </span>
-              <span>{t.label}</span>
-            </button>
+      <nav
+        className={`nav-rail flex shrink-0 flex-col pb-3 pt-3 transition-[width] duration-200 ${
+          collapsed ? 'w-[68px] items-center px-2' : 'w-[212px] px-3'
+        }`}
+      >
+        <div className={`mb-4 flex items-center ${collapsed ? 'flex-col gap-2' : 'justify-between gap-2 px-1'}`}>
+          <div className="flex min-w-0 items-center gap-2.5" title="zonedee">
+            <Logo size={30} />
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="text-[14px] font-semibold leading-tight tracking-tight text-fg">zonedee</div>
+                <div className="truncate text-[10.5px] leading-tight text-faint">SMC &amp; Market Studio</div>
+              </div>
+            )}
           </div>
-        ))}
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? 'ขยายแถบเมนู' : 'ยุบแถบเมนู'}
+            aria-label={collapsed ? 'ขยายแถบเมนู' : 'ยุบแถบเมนู'}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-muted transition-colors hover:bg-hover hover:text-fg"
+          >
+            <Icon name={collapsed ? 'right' : 'left'} size={13} />
+          </button>
+        </div>
+
+        <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${collapsed ? 'w-full items-center' : 'w-full'}`}>
+          {TABS.map((t, k) => {
+            const isNewGroup = k === 0 || TABS[k - 1]!.group !== t.group;
+            const active = tab === t.id;
+            return (
+              <div key={t.id} className="w-full">
+                {isNewGroup &&
+                  (collapsed ? (
+                    k > 0 && <div className="mx-2 my-2 border-t border-line" />
+                  ) : (
+                    <div className={`px-2.5 pb-1 text-[10.5px] font-medium tracking-wide text-faint ${k > 0 ? 'pt-3.5' : 'pt-0.5'}`}>
+                      {GROUP_LABEL[t.group]}
+                    </div>
+                  ))}
+                <button
+                  onClick={() => {
+                    if (t.id === 'learn') setLearnNav(null);
+                    if (t.id === 'journal') setJournalKind('real');
+                    setTab(t.id);
+                  }}
+                  title={collapsed ? t.label : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={`nav-item mb-0.5 ${collapsed ? 'justify-center px-0' : ''}`}
+                >
+                  <span className={`relative flex shrink-0 items-center justify-center ${active ? 'text-accent' : ''}`}>
+                    <Icon name={t.icon} size={18} />
+                    {t.id === 'alerts' && unread > 0 && collapsed && (
+                      <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-bear px-1 text-center font-mono text-[10px] font-semibold leading-4 text-white">
+                        {unread > 9 ? '9+' : unread}
+                      </span>
+                    )}
+                    {t.id === 'learn' && todayLeft && collapsed && (
+                      <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-accent" title="วันนี้ยังทำไม่ครบ" />
+                    )}
+                  </span>
+                  {!collapsed && <span className="truncate">{t.label}</span>}
+                  {!collapsed && t.id === 'alerts' && unread > 0 && (
+                    <span className="ml-auto min-w-[18px] rounded-md bg-bear/15 px-1.5 text-center font-mono text-[10.5px] font-semibold leading-[18px] text-bear">
+                      {unread > 9 ? '9+' : unread}
+                    </span>
+                  )}
+                  {!collapsed && t.id === 'learn' && todayLeft && (
+                    <span className="ml-auto h-2 w-2 rounded-full bg-accent" title="วันนี้ยังทำไม่ครบ" />
+                  )}
+                  {!collapsed && active && !(t.id === 'alerts' && unread > 0) && !(t.id === 'learn' && todayLeft) && (
+                    <span className="nav-indicator" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
         <button
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           title={theme === 'dark' ? 'เปลี่ยนเป็นธีมสว่าง' : 'เปลี่ยนเป็นธีมมืด'}
-          className="mt-auto flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-fg"
+          className={`mt-2 flex h-9 items-center rounded-lg border border-transparent text-xs text-muted transition-colors hover:border-line hover:bg-hover hover:text-fg ${
+            collapsed ? 'w-9 justify-center' : 'w-full gap-2.5 px-2.5'
+          }`}
         >
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+          {!collapsed && <span>{theme === 'dark' ? 'ธีมสว่าง' : 'ธีมมืด'}</span>}
         </button>
       </nav>
       {/* หน้ากราฟเปิดค้างไว้ (ซ่อน) เพื่อจำตำแหน่ง/ข้อมูลที่โหลดแล้ว */}

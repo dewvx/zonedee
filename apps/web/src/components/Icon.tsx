@@ -154,10 +154,10 @@ export function Icon({ name, size = 18, className = '' }: { name: IconName; size
 /** โลโก้ zonedee: แนวต้าน (บน) แนวรับ (ล่าง) และราคาที่วิ่งระหว่างโซน */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-label="zonedee">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--c-hover)" stroke="var(--c-line)" />
-      <rect x="6" y="7.5" width="20" height="4.5" rx="1.5" fill="var(--c-bear)" opacity="0.32" />
-      <rect x="6" y="20" width="20" height="4.5" rx="1.5" fill="var(--c-bull)" opacity="0.32" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-label="zonedee" className="shrink-0">
+      <rect x="1" y="1" width="30" height="30" rx="8.5" fill="var(--c-panel)" stroke="var(--c-line-strong)" />
+      <rect x="6" y="7.5" width="20" height="4.5" rx="1.5" fill="var(--c-bear)" opacity="0.28" />
+      <rect x="6" y="20" width="20" height="4.5" rx="1.5" fill="var(--c-bull)" opacity="0.28" />
       <path
         d="M6.5 19.5 11 13l4 5 4.5-7.5 3 4 3-3.5"
         fill="none"

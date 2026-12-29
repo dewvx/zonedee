@@ -600,19 +600,19 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
     const fmt = (v: number) => v.toFixed(priceDigits);
     if (plan.entry !== null) {
       const lotText = position?.valid ? ` · ${position.lots} ${contract?.spec.unit === 'share' ? 'หุ้น' : 'lot'}` : '';
-      lines.push({ id: 'entry', price: plan.entry, color: '#8792a6', title: `Entry${lotText}`, draggable: true });
+      lines.push({ id: 'entry', price: plan.entry, color: pal.text, title: `Entry${lotText}`, draggable: true });
     }
     if (plan.sl !== null) {
       const loss = position?.valid ? ` −${position.actualRisk.toFixed(2)} ${accountCur}` : '';
-      lines.push({ id: 'sl', price: plan.sl, color: '#e5485f', title: `SL ${fmt(plan.sl)}${loss}`, draggable: true });
+      lines.push({ id: 'sl', price: plan.sl, color: pal.bear, title: `SL ${fmt(plan.sl)}${loss}`, draggable: true });
     }
     if (plan.tp !== null) {
       const gain = position?.valid && position.profit !== null ? ` +${position.profit.toFixed(2)} ${accountCur}` : '';
       const rr = position?.rr ? ` · 1:${position.rr.toFixed(2)}` : '';
-      lines.push({ id: 'tp', price: plan.tp, color: '#20a874', title: `TP ${fmt(plan.tp)}${gain}${rr}`, draggable: true });
+      lines.push({ id: 'tp', price: plan.tp, color: pal.bull, title: `TP ${fmt(plan.tp)}${gain}${rr}`, draggable: true });
     }
     return lines;
-  }, [toolOpen, plan, position, priceDigits, contract, accountCur, levelLines]);
+  }, [toolOpen, plan, position, priceDigits, contract, accountCur, levelLines, pal]);
 
   // กล่องกำไร/ขาดทุนแบบ position tool ของ TradingView
   const chartOverlays = useMemo<OverlayItem[]>(() => {
@@ -642,16 +642,16 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
 
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-panel px-4 py-2.5">
+      <header className="page-header flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
         {/* symbol + ราคา = จุดที่ตาไปก่อน */}
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="group relative block cursor-pointer rounded-lg px-2 py-1 text-left hover:bg-hover"
+            className="group relative block cursor-pointer rounded-lg px-2 py-1 text-left transition-colors hover:bg-hover"
             title="ค้นหาหรือสลับ symbol (กด / หรือ Ctrl+K)"
           >
-            <span className="flex items-center gap-1.5 text-[17px] font-semibold leading-tight tracking-tight text-fg">
+            <span className="flex items-center gap-1.5 font-mono text-[16.5px] font-semibold leading-tight tracking-tight text-fg">
               {symbol}
               <Icon name="search" size={14} className="text-muted group-hover:text-accent" />
             </span>
@@ -660,25 +660,40 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="hidden items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-fg sm:flex"
+            className="hidden items-center gap-1.5 rounded-lg border border-line bg-field px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-fg sm:flex"
             title="ค้นหาหรือเพิ่ม symbol (กด / หรือ Ctrl+K)"
           >
             <Icon name="search" size={13} />
             <span>ค้นหาหุ้น</span>
-            <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">/</kbd>
+            <kbd className="kbd-key">/</kbd>
           </button>
-          {last && info && (
-            <div className="flex items-baseline gap-2.5 tabular-nums">
-              <span className="text-[22px] font-semibold leading-none tracking-tight text-fg">
-                {last.close.toLocaleString('en-US', { minimumFractionDigits: info.digits, maximumFractionDigits: info.digits })}
-              </span>
-              <span className={`text-[13px] font-medium ${change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                {change >= 0 ? '+' : ''}
-                {change.toFixed(info.digits)} ({changePct >= 0 ? '+' : ''}
-                {changePct.toFixed(2)}%)
-              </span>
-            </div>
-          )}
+          {last && info && (() => {
+            const formatted = last.close.toLocaleString('en-US', {
+              minimumFractionDigits: info.digits,
+              maximumFractionDigits: info.digits,
+            });
+            const dot = formatted.indexOf('.');
+            const whole = dot >= 0 ? formatted.slice(0, dot) : formatted;
+            const dec = dot >= 0 ? formatted.slice(dot) : '';
+            const up = change >= 0;
+            return (
+              <div className="flex items-center gap-2.5 border-l border-line pl-3 font-mono tabular-nums">
+                <span className="text-[22px] font-semibold leading-none tracking-tight text-fg">
+                  {whole}
+                  {dec && <span className="text-faint">{dec}</span>}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    up ? 'bg-bull/12 text-bull' : 'bg-bear/12 text-bear'
+                  }`}
+                >
+                  {up ? '+' : ''}
+                  {change.toFixed(info.digits)} ({up ? '+' : ''}
+                  {changePct.toFixed(2)}%)
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="seg" role="group" aria-label="Timeframe">
@@ -749,13 +764,13 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
           >
             <Icon name="keyboard" size={13} />
             <span className="hidden xl:inline">คีย์ลัด</span>
-            <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">?</kbd>
+            <kbd className="kbd-key">?</kbd>
           </button>
         </div>
       </header>
 
       {/* แถวเครื่องมือ: indicator + ชั้นโครงสร้างราคา */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/75 px-4 py-2 backdrop-blur-md">
         <button
           onClick={() => update({ showEma: !showEma })}
           aria-pressed={showEma}
@@ -768,7 +783,7 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
             ))}
           </span>
           <span>EMA 9 / 21</span>
-          <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">E</kbd>
+          <kbd className="kbd-key">E</kbd>
         </button>
         <button
           onClick={() => update({ showKeyLevels: !showKeyLevels })}
@@ -793,7 +808,7 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
         >
           <Icon name="layers" size={13} />
           <span>โครงสร้าง</span>
-          <kbd className="rounded bg-field px-1 py-0.2 font-mono text-[10px] text-faint">L</kbd>
+          <kbd className="kbd-key">L</kbd>
         </button>
         {showLayerBar && (
           <LayerBar layers={layers} counts={visuals.counts} onToggle={toggleLayer} htfs={BO_HTF[tf] ?? []} />
@@ -893,7 +908,7 @@ export default function ChartView({ nav }: { nav?: ChartNav | null }) {
       )}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-x-4 border-t border-line bg-panel px-4 py-1 text-xs text-faint">
+      <footer className="flex flex-wrap items-center gap-x-4 border-t border-line bg-panel/80 px-4 py-1 text-xs text-faint backdrop-blur-md">
         {source && <span>แหล่งข้อมูล: {SOURCE_LABEL[source]}</span>}
         {info?.coverage[tf] && source !== 'sample' && (
           <span>

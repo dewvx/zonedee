@@ -127,7 +127,7 @@ export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
       </PageHeader>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="w-56 shrink-0 overflow-y-auto border-r border-line bg-panel p-2">
+        <aside className="w-56 shrink-0 overflow-y-auto border-r border-line bg-panel/80 p-2 backdrop-blur-md">
           {weeks.map((w) => (
             <button
               key={w.week}
@@ -136,12 +136,12 @@ export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
                 setError(null);
                 setOk(null);
               }}
-              aria-current={w.week === current}
-              className={`mb-0.5 block w-full rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-hover ${w.week === current ? 'bg-hover' : ''}`}
+              aria-current={w.week === current ? 'true' : undefined}
+              className="list-item mb-0.5 block w-full rounded-lg px-3 py-2.5 text-left"
             >
-              <span className="flex items-center gap-2 font-medium text-fg">
+              <span className="flex items-center gap-2 font-mono font-medium text-fg">
                 {w.week}
-                <span className={`badge ml-auto ${w.broken ? 'bg-bad/12 text-bad' : w.review ? 'bg-ok/12 text-ok' : w.plan ? 'bg-accent/15 text-accent' : 'bg-hover text-faint'}`}>
+                <span className={`badge ml-auto font-sans ${w.broken ? 'bg-bad/12 text-bad' : w.review ? 'bg-ok/12 text-ok' : w.plan ? 'bg-accent/15 text-accent' : 'bg-hover text-faint'}`}>
                   {w.broken ? 'ไฟล์เสีย' : w.review ? 'ตรวจแล้ว' : w.plan ? 'มีแผน' : 'ยังไม่มี'}
                 </span>
               </span>
@@ -238,10 +238,16 @@ export default function WeeklyView({ onOpenChart, onOpenLesson }: Props) {
 function Score({ info }: { info: WeeklyOverview }) {
   const s = info.score;
   return (
-    <section className="card grid grid-cols-3 gap-4 p-5">
-      <Stat label="AI ถึงเป้า" value={s.hitRate === null ? '-' : fmtPct(s.hitRate)} sub="จากข้อที่เกิดเงื่อนไข" />
-      <Stat label="ถ้าเดา" value={s.guessRate === null ? '-' : fmtPct(s.guessRate)} sub="สุ่มจุดเริ่มในอดีต กฎเดียวกัน" />
-      <Stat label="นับไปแล้ว" value={`${s.counted} ข้อ`} sub={s.enough ? 'พอเริ่มเทียบได้' : `ข้อมูลยังน้อย (ต้อง ${info.minCounted} ข้อ)`} />
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="stat-tile">
+        <Stat label="AI ถึงเป้า" value={s.hitRate === null ? '-' : fmtPct(s.hitRate)} sub="จากข้อที่เกิดเงื่อนไข" />
+      </div>
+      <div className="stat-tile">
+        <Stat label="ถ้าเดา" value={s.guessRate === null ? '-' : fmtPct(s.guessRate)} sub="สุ่มจุดเริ่มในอดีต กฎเดียวกัน" />
+      </div>
+      <div className="stat-tile">
+        <Stat label="นับไปแล้ว" value={`${s.counted} ข้อ`} sub={s.enough ? 'พอเริ่มเทียบได้' : `ข้อมูลยังน้อย (ต้อง ${info.minCounted} ข้อ)`} />
+      </div>
     </section>
   );
 }
@@ -250,8 +256,8 @@ function SymbolCard({ week, plan: s, onOpenChart, onOpenLesson }: Props & { week
   return (
     <section className="card p-5">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-[15px] font-semibold text-fg">{s.symbol}</h2>
-        <span className="text-xs tabular-nums text-muted">
+        <h2 className="border-l-2 border-accent pl-2.5 font-mono text-[15px] font-semibold text-fg">{s.symbol}</h2>
+        <span className="font-mono text-xs tabular-nums text-muted">
           ปิด {price(s.close, s.digits)} ({s.asOf})
         </span>
         {s.added && <span className="badge bg-hover text-muted">เพิ่มทีหลัง {formatThaiTime(s.createdAt, false)}</span>}

@@ -7,6 +7,7 @@ import { fmtR, formatThaiTime } from '../format';
 import { CandleChart } from './CandleChart';
 import { Icon } from './Icon';
 import type { OverlayItem } from './OverlayPrimitive';
+import { CHART_PALETTE, useTheme } from '../theme';
 
 /** เทรดที่จะดู (ใช้ทั้งเทรดจาก backtest และ journal) */
 export interface PreviewTrade {
@@ -40,6 +41,7 @@ const BARS_TOTAL = 400;
 
 /** หน้าต่างดูเทรดบนกราฟจริง: กล่องกำไร/ขาดทุน + จุดเข้า/ออก */
 export function TradePreview({ symbol, tf, digits, trade: input, nyDays = false, onClose, onPrev, onNext }: Props) {
+  const pal = CHART_PALETTE[useTheme()];
   const ny = nyDays && tf === 'D1';
   // แท่ง ny-close เริ่ม 21:00–22:00 UTC ของวันก่อน → เลื่อนเวลาให้ตรงแท่ง
   const trade = useMemo<PreviewTrade>(
@@ -126,15 +128,15 @@ export function TradePreview({ symbol, tf, digits, trade: input, nyDays = false,
 
   const fmt = (v: number) => v.toFixed(digits);
   const priceLines = [
-    { id: 'entry', price: trade.entry, color: '#8792a6', title: `Entry ${fmt(trade.entry)}` },
-    { id: 'sl', price: trade.sl, color: '#e5485f', title: `SL ${fmt(trade.sl)}` },
-    { id: 'tp', price: trade.tp, color: '#20a874', title: `TP ${fmt(trade.tp)}` },
+    { id: 'entry', price: trade.entry, color: pal.text, title: `Entry ${fmt(trade.entry)}` },
+    { id: 'sl', price: trade.sl, color: pal.bear, title: `SL ${fmt(trade.sl)}` },
+    { id: 'tp', price: trade.tp, color: pal.bull, title: `TP ${fmt(trade.tp)}` },
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-6" onClick={onClose}>
       <div
-        className="card flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden" style={{ boxShadow: 'var(--shadow-pop)' }}
+        className="modal-panel flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-line px-5 py-3">
