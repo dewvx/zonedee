@@ -12,8 +12,9 @@
 ```bash
 npm install          # ติดตั้งครั้งแรก (Node >= 22.13 เพราะใช้ node:sqlite)
 npm run fetch        # ดึงราคาลง data/zonedee.sqlite (ต่อจากของเดิม) — ดูตัวเลือกใน apps/server/src/fetch-cli.ts
-npm run backtest -- --tf M5 --strategy sk-fibo   # backtest จากข้อมูลใน DB (--all เทียบทุกท่า, --list ดูท่า)
+npm run backtest -- --tf M5 --strategy sk-fibo   # backtest จากข้อมูลใน DB (--all เทียบทุกท่า, --list ดูท่า, --max-cost 10 ข้ามไม้ต้นทุนสูง)
 npm run dev          # server (:3001) + web (:5173) พร้อมกัน
+npm run fix-time     # แก้เวลาของราคา MT5 เก่าในสำเนา + ตรวจ (ไม่แตะตัวจริง) · --check ตรวจอย่างเดียว · --apply สลับไฟล์ (ปิดแอปก่อน ต้องให้เจ้าของสั่ง)
 npm run restore      # ดูชุดสำรองข้อมูลผู้ใช้ · กู้คืน: ปิดแอปก่อน แล้วใส่ -- 2026-12-28
 npm test             # เทสต์ทุก workspace (vitest)
 npm run typecheck    # เช็ก type ทุก workspace
@@ -53,6 +54,7 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
   src/scanner.ts     สแกนหุ้น (Yahoo screener / หุ้นยอดนิยม 100 ตัว + D1 cache 10 นาที)
   src/watchlist.ts   watchlist ลงทุน + ตัวเลขพอร์ต + แนวรับต้าน + เป้า % · ต้นทุนเก็บเป็นดอลลาร์ต่อหุ้น ต้นทุนแปลกแค่ทัก ห้ามแก้ให้เอง
+  src/mt5-time.ts    แก้เวลาของราคา MT5 เก่า: แก้ในสำเนา → ตรวจกับข่าว 08:30 นิวยอร์ก → สลับไฟล์ (fix-time-cli.ts) (D25)
   src/fx.ts          อัตรา USD/THB (Yahoo วันละครั้ง หรือกรอกเอง)
   src/earnings.ts    cache วันประกาศงบ (Yahoo quote, 12 ชม.)
   src/user-symbols.ts หุ้น US ที่ผู้ใช้เพิ่มเอง + registry (รายการหลัก + ที่เพิ่ม)
