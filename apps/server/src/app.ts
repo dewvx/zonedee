@@ -30,6 +30,7 @@ import {
 } from './backtest';
 import type { ContractInfo } from './contract';
 import { JournalError, type JournalInput, type JournalStore } from './journal';
+import { JudgeError, type JudgeService } from './judge/service';
 import { LearnError, type LearnService } from './learn';
 import { PracticeError, type PracticeService } from './practice';
 import type { TodayService } from './today';
@@ -85,6 +86,8 @@ export interface AppDeps {
   practice?: PracticeService;
   /** หน้า "วันนี้" */
   today?: TodayService;
+  /** AI ตรวจไม้ (บนกระดาษ) */
+  judge?: JudgeService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -108,6 +111,7 @@ export function createApp(deps: AppDeps) {
     learn,
     practice,
     today,
+    judge,
   } = deps;
   const app = express();
   // รูปกราฟใน journal ส่งมาเป็น data URL → เผื่อขนาดไว้
@@ -568,6 +572,37 @@ export function createApp(deps: AppDeps) {
   app.get('/api/practice', withPractice((p, req, res) => res.json(p.summary(req.query.market === 'stock' ? 'stock' : 'forex'))));
   app.get('/api/practice/round', withPractice((p, req, res) => res.json(req.query.market === 'stock' ? p.stockRound(req.query.tf) : p.round(req.query.symbol, req.query.tf))));
   app.post('/api/practice', withPractice((p, req, res) => res.json(p.submit(req.body ?? {}))));
+
+  // ── AI ตรวจไม้ (Phase 24) ───────────────────────────────────────────────
+  const withJudge =
+    (fn: (j: JudgeService, req: express.Request, res: express.Response) => void) =>
+    (req: express.Request, res: express.Response) => {
+      if (!judge) {
+        res.status(501).json({ error: 'server นี้ไม่ได้เปิดใช้ AI ตรวจไม้' });
+        return;
+      }
+      try {
+        fn(judge, req, res);
+      } catch (err) {
+        res.status(err instanceof JudgeError ? err.status : 500).json({ error: (err as Error).message });
+      }
+    };
+  /** ระหว่างทำไม่มีคะแนนหรือผลแพ้ชนะในคำตอบ · งานทำเบื้องหลัง ให้ถามความคืบหน้าจาก GET นี้ */
+  app.get('/api/judge', withJudge((j, _req, res) => res.json(j.overview())));
+  for (const kind of ['pilot', 'exam'] as const) {
+    app.post(`/api/judge/${kind}`, withJudge((j, _req, res) => {
+      j.start(kind);
+      res.json(j.overview());
+    }));
+  }
+  for (const act of ['pause', 'resume'] as const) {
+    app.post(`/api/judge/${act}`, withJudge((j, _req, res) => {
+      j[act]();
+      res.json(j.overview());
+    }));
+  }
+  app.get('/api/judge/runs/:id/items', withJudge((j, req, res) => res.json(j.items(String(req.params.id)))));
+  app.get('/api/judge/runs/:id/prompt', withJudge((j, req, res) => res.json({ prompt: j.prompt(String(req.params.id), String(req.query.item ?? '')) })));
 
   // ── แจ้งเตือน (Phase 9) ───────────────────────────────────────────────
   const withAlerts =

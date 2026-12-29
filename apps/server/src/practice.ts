@@ -13,7 +13,6 @@ import {
   scoreStockPractice,
   stockSize,
   stockStarts,
-  type BacktestOptions,
   type Candle,
   type ContractSpec,
   type PracticeDecision,
@@ -23,8 +22,7 @@ import {
   type StockTimeframe,
   type Timeframe,
 } from '@zonedee/core';
-import { TYPICAL_SPREAD_POINTS } from './backtest';
-import { staticContract } from './contract';
+import { tradeCosts } from './costs';
 import type { JournalEntry, JournalStore } from './journal';
 import type { CandleStore } from './store';
 import type { SymbolConfig } from './symbols';
@@ -131,21 +129,6 @@ export function createPracticeService(deps: {
       before: store.latest(symbol, tf, historyBars, time + 1),
       after: store.after(symbol, tf, time + 1, futureBars).filter((c) => isBucketClosed(c.time, tf, now())),
     };
-  }
-
-  function costs(cfg: SymbolConfig, tf: Timeframe, price: number) {
-    const { spec } = staticContract(cfg, price);
-    const point = 10 ** -cfg.digits;
-    const spreadPoints = TYPICAL_SPREAD_POINTS[cfg.symbol] ?? 0;
-    const opts: BacktestOptions = {
-      tf,
-      spread: spreadPoints * point,
-      swap:
-        spec.swapLong !== undefined && spec.swapShort !== undefined
-          ? { swapLong: spec.swapLong, swapShort: spec.swapShort, swapMode: spec.swapMode ?? 'points', swap3Day: spec.swap3Day ?? 3, digits: cfg.digits, point }
-          : undefined,
-    };
-    return { spec, spreadPoints, opts };
   }
 
   const summary = (market: PracticeMarket = 'forex') =>
@@ -294,7 +277,7 @@ export function createPracticeService(deps: {
           const { before, after } = around(cfg.symbol, tf, Math.floor(lo + random() * (hi - lo)));
           if (before.length < historyBars || after.length < futureBars) continue;
           const last = before.at(-1)!;
-          const { spec, spreadPoints } = costs(cfg, tf, last.close);
+          const { spec, spreadPoints } = tradeCosts(cfg, tf, last.close);
           const nonce = random().toString(36).slice(2, 12).padEnd(6, '0');
           return { id: `${cfg.symbol}:${tf}:${last.time}:${nonce}`, market: 'forex', symbol: cfg.symbol, tf, digits: cfg.digits, candles: before, spec, spreadPoints };
         }
@@ -330,7 +313,7 @@ export function createPracticeService(deps: {
 
       const { sl, tp } = parsePrices(input, decision === 'long', last.close, cfg.digits);
       const order = { direction: decision, entry: last.close, sl, tp };
-      const { spec, spreadPoints, opts } = costs(cfg, tf, last.close);
+      const { spec, spreadPoints, opts } = tradeCosts(cfg, tf, last.close);
       const { trade, costR, coinR } = scorePractice([...before, ...after], before.length - 1, order, opts);
       const balance = typeof input.balance === 'number' && input.balance > 0 ? input.balance : PRACTICE.balance;
       const size = calcPosition({ spec, balance, riskPct: PRACTICE.riskPct, entry: last.close, sl, spreadPoints });
