@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Timeframe } from '@zonedee/core';
+import { COST_LIMIT, type Timeframe } from '@zonedee/core';
 import {
   checkAlertsNow,
   clearAlertEvents,
@@ -59,6 +59,7 @@ const EMPTY_RULE: AlertRuleInput = {
   once: true,
   levelCondition: 'near-support',
   daysBefore: 3,
+  skipHighCost: true,
   notifyLine: true,
   name: '',
 };
@@ -307,6 +308,13 @@ export default function AlertsView({ onEventsSeen }: { onEventsSeen?: (lastId: n
                       </div>
                     </details>
                   )}
+                  <label className="flex items-start gap-2 text-fg-2">
+                    <input type="checkbox" checked={d.skipHighCost !== false} onChange={(e) => setDraft({ skipHighCost: e.target.checked })} className="mt-1 accent-accent" />
+                    <span>
+                      ไม่เตือนไม้ที่ต้นทุนเกิน {COST_LIMIT * 100}% ของระยะ SL
+                      <span className="block text-xs text-faint">ช่วยให้เสียน้อยลง ไม่ได้ทำให้ท่ากำไร</span>
+                    </span>
+                  </label>
                 </>
               ) : (
                 <div className="grid grid-cols-2 gap-2">

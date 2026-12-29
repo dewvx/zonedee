@@ -67,10 +67,15 @@ export type FineData =
   | { tf: Timeframe; candles: readonly Candle[] }
   | { tf: Timeframe; range: (from: number, to: number) => readonly Candle[] };
 
+/** ตัวกรองต้นทุน (D24): ข้ามไม้ที่ spread ÷ ระยะเข้าถึง SL เกินนี้ */
+export const COST_LIMIT = 0.1;
+
 export interface BacktestOptions {
   tf: Timeframe;
   /** spread เป็นหน่วยราคา (points × point) — ราคาในข้อมูลถือเป็นราคา bid */
   spread?: number;
+  /** ไม่เข้าไม้ที่ spread ÷ ระยะเข้าถึง SL เกินค่านี้ (เท่ากันพอดี = เข้า) · ไม่ส่งหรือ 0 = ไม่กรอง */
+  maxCostRatio?: number;
   /** ปิดสถานะเมื่อถือครบกี่แท่ง (0 = ไม่จำกัด) */
   maxBarsInTrade?: number;
   /** แท่ง TF ละเอียด (M1) ไว้แยกว่าแท่งที่โดนทั้ง SL และ TP อันไหนโดนก่อน */
@@ -125,6 +130,8 @@ export interface BacktestResult {
   trades: Trade[];
   /** สัญญาณที่ถูกข้าม (ติดสถานะอยู่ / limit ไม่ถูกจับ / ราคากระโดดข้าม) */
   skipped: number;
+  /** ส่วนหนึ่งของ skipped: ข้ามเพราะต้นทุนเกิน maxCostRatio */
+  skippedCost: number;
   stats: Stats;
   inSample: Stats;
   outOfSample: Stats;

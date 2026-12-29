@@ -27,7 +27,7 @@ export const RUN_DEFAULTS = {
 export function runBacktest(candles: readonly Candle[], signals: readonly Signal[], opts: RunOptions): BacktestResult {
   const o = { ...RUN_DEFAULTS, ...opts };
   const money = { riskPct: o.riskPct, initialBalance: o.initialBalance };
-  const { trades, skipped } = simulate(candles, signals, o);
+  const { trades, skipped, skippedCost } = simulate(candles, signals, o);
 
   const splitIndex = o.oosFraction > 0 ? Math.floor(candles.length * (1 - o.oosFraction)) : candles.length;
   const splitTime = splitIndex < candles.length ? candles[splitIndex]!.time : null;
@@ -37,6 +37,7 @@ export function runBacktest(candles: readonly Candle[], signals: readonly Signal
   return {
     trades,
     skipped,
+    skippedCost,
     stats: computeStats(trades, money),
     inSample: computeStats(inTrades, money),
     outOfSample: computeStats(outTrades, money),

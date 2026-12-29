@@ -1,6 +1,9 @@
 import {
+  COST_LIMIT,
   LEVEL_STATUS_TH,
   TIMEFRAME_MS,
+  costRatio,
+  costTooHigh,
   getStrategy,
   isBucketClosed,
   keyLevels,
@@ -8,6 +11,7 @@ import {
   type Candle,
   type Signal,
 } from '@zonedee/core';
+import { TYPICAL_SPREAD_POINTS } from '../backtest';
 import type { RunResult } from '../fetch-runner';
 import type { CandleStore } from '../store';
 import type { SymbolConfig } from '../symbols';
@@ -37,7 +41,7 @@ export function closedOnly(candles: readonly Candle[], rule: Pick<AlertRule, 'tf
   return candles.slice(0, end);
 }
 
-function signalMessage(rule: AlertRule, name: string, s: Signal, barTime: number, digits: number): string {
+function signalMessage(rule: AlertRule, name: string, s: Signal, barTime: number, digits: number, cost: number): string {
   const f = (v: number) => v.toFixed(digits);
   const rr = Math.abs(s.tp - s.entry) / Math.abs(s.entry - s.sl);
   const side = `${s.direction === 'long' ? 'BUY' : 'SELL'}${s.entryType === 'limit' ? ' limit' : ''}`;
@@ -45,10 +49,13 @@ function signalMessage(rule: AlertRule, name: string, s: Signal, barTime: number
     `🔔 ${name}`,
     `${rule.symbol} ${rule.tf} · ${side}`,
     `${s.entryType === 'limit' ? 'รอที่' : 'ราคาตอนนี้'} ${f(s.entry)} · SL ${f(s.sl)} · TP ${f(s.tp)} (1:${rr.toFixed(1)})`,
+    cost > 0 ? `ต้นทุน spread ราว ${(cost * 100).toFixed(0)}% ของระยะ SL` : null,
     s.reason,
     `แท่ง ${thaiTime(barTime)} (เวลาไทย)`,
     '— zonedee แจ้งเตือนเท่านั้น ไม่ได้ส่งออเดอร์',
-  ].join('\n');
+  ]
+    .filter((x): x is string => x !== null)
+    .join('\n');
 }
 
 function levelMessage(rule: AlertRule, lv: KeyLevels, digits: number): string {
@@ -97,12 +104,14 @@ export function evaluateEarnings(rule: AlertRule, earnings: number | null, now: 
 /**
  * ตรวจกฎ 1 ข้อกับแท่งที่ปิดแล้ว — คืนสิ่งที่ต้องแจ้ง + แท่งล่าสุดที่ตรวจแล้ว
  * - ครั้งแรก (lastCheckedBar = null) ไม่แจ้งของเก่า แค่จำจุดเริ่ม
+ * - `spread` (หน่วยราคา) ใช้บอกต้นทุนของสัญญาณ และข้ามไม้ที่แพงเกินถ้ากฎเปิดไว้ · ไม่รู้ = แจ้งตามปกติ
  * - แจ้งเฉพาะแท่งที่ใหม่กว่า lastCheckedBar และไม่เก่าเกิน MAX_LATE_BARS แท่ง
  */
 export function evaluateRule(
   rule: AlertRule,
   closed: readonly Candle[],
   digits: number,
+  spread = 0,
 ): { lastCheckedBar: number | null; fires: Fire[] } {
   const last = closed.at(-1);
   if (!last) return { lastCheckedBar: rule.lastCheckedBar, fires: [] };
@@ -122,9 +131,11 @@ export function evaluateRule(
     for (const s of st.generate({ candles: closed, tf: rule.tf, cfg, params: rule.params })) {
       const barTime = closed[s.index]!.time;
       if (barTime < minTime) continue;
+      const cost = costRatio(spread, s.entry, s.sl);
+      if (rule.skipHighCost && costTooHigh(cost, COST_LIMIT)) continue;
       fires.push({
         barTime,
-        message: signalMessage(rule, st.name, s, barTime, digits),
+        message: signalMessage(rule, st.name, s, barTime, digits, cost),
         signal: { direction: s.direction, entryType: s.entryType, entry: s.entry, sl: s.sl, tp: s.tp, reason: s.reason },
       });
     }
@@ -263,7 +274,9 @@ export function createAlertEngine(deps: EngineDeps) {
       const cfg = deps.findSymbol(rule.symbol);
       try {
         const candles = closedOnly(deps.store.latest(rule.symbol, rule.tf, BARS_PER_CHECK), rule, now());
-        const { lastCheckedBar, fires } = evaluateRule(rule, candles, cfg?.digits ?? 2);
+        const digits = cfg?.digits ?? 2;
+        const spread = (TYPICAL_SPREAD_POINTS[rule.symbol] ?? 0) * 10 ** -digits;
+        const { lastCheckedBar, fires } = evaluateRule(rule, candles, digits, spread);
         checked++;
         for (const fire of fires) {
           const sent = await notify(rule, fire);

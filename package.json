@@ -13,6 +13,7 @@
     "fetch": "npm run fetch -w @zonedee/server --",
     "backtest": "npm run backtest -w @zonedee/server --",
     "restore": "npm run restore -w @zonedee/server --",
+    "fix-time": "npm run fix-time -w @zonedee/server --",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @zonedee/web"

@@ -4,6 +4,22 @@ import type { BacktestOptions, ExitReason, FineData, Signal, Trade } from './typ
 
 const DEFAULT_EXPIRY = 50;
 
+/** spread กินระยะ SL ไปเท่าไร (0.1 = 10%) · ไม่มี spread = 0 */
+export function costRatio(spread: number, entry: number, sl: number): number {
+  return spread > 0 ? spread / Math.abs(entry - sl) : 0;
+}
+
+/** ต้นทุนเกินเกณฑ์ไหม — เท่ากันพอดีไม่นับว่าเกิน (เผื่อเศษทศนิยม) */
+export const costTooHigh = (ratio: number, limit: number): boolean => limit > 0 && ratio > limit + 1e-9;
+
+/** ราคาที่จะได้เข้าจริง: limit = ราคาที่ตั้ง · market = ราคาเปิดแท่งถัดไป (long จ่าย spread) · ยังไม่มีแท่งถัดไป = null */
+function expectedEntry(candles: readonly Candle[], s: Signal, spread: number): number | null {
+  if (s.entryType === 'limit') return s.entry;
+  const open = candles[s.index + 1]?.open;
+  if (open === undefined) return null;
+  return s.direction === 'long' ? open + spread : open;
+}
+
 /**
  * จำลองการเทรดจากสัญญาณ (docs/rules.md: Backtest)
  * - ราคาในข้อมูล = bid · ซื้อที่ ask (= bid + spread) · short ปิดที่ ask
@@ -14,18 +30,27 @@ const DEFAULT_EXPIRY = 50;
  * - ถือได้ทีละสถานะ — สัญญาณที่มาระหว่างถือ "หรือระหว่าง limit ยังรออยู่" ถูกข้าม
  *   (limit ที่ไม่ถูกจับจองช่องไว้จนถึงแท่งที่ยกเลิก/หมดอายุ — ห้ามย้อนกลับไปรับสัญญาณที่มาระหว่างนั้น
  *    เพราะตอนนั้นยังไม่มีทางรู้ว่า limit จะไม่ถูกจับ = แอบดูอนาคต)
+ * - maxCostRatio: ไม้ที่ต้นทุนสูงเกินไม่ถูกส่งเลย (limit ไม่ถูกตั้ง จึงไม่จองช่อง) — ใช้แค่ราคาที่รู้ตอนส่งออเดอร์
  */
 export function simulate(
   candles: readonly Candle[],
   signals: readonly Signal[],
   opts: BacktestOptions,
-): { trades: Trade[]; skipped: number } {
+): { trades: Trade[]; skipped: number; skippedCost: number } {
   const trades: Trade[] = [];
+  const spread = opts.spread ?? 0;
   let skipped = 0;
+  let skippedCost = 0;
   let busyUntil = -1; // สัญญาณที่ index < busyUntil ถูกข้าม (ยังถือสถานะอยู่)
   for (const s of [...signals].sort((a, b) => a.index - b.index)) {
     if (s.index < busyUntil) {
       skipped++;
+      continue;
+    }
+    const entry = expectedEntry(candles, s, spread);
+    if (entry !== null && costTooHigh(costRatio(spread, entry, s.sl), opts.maxCostRatio ?? 0)) {
+      skipped++;
+      skippedCost++;
       continue;
     }
     const { trade, endIndex } = simulateOrder(candles, s, opts);
@@ -36,7 +61,7 @@ export function simulate(
     }
     trades.push(trade);
   }
-  return { trades, skipped };
+  return { trades, skipped, skippedCost };
 }
 
 /** จำลองสัญญาณเดียว (ไม่สนว่ามีสถานะอื่นค้างอยู่) — null = ไม่ได้เข้า */

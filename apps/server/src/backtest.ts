@@ -4,6 +4,8 @@ import {
   TIMEFRAME_MS,
   getDefaultTuningGrid,
   getStrategy,
+  MAX_COMBINATIONS,
+  normalizeGrid,
   isTimeframe,
   runBacktest,
   runGridSearch,
@@ -51,6 +53,8 @@ export interface BacktestRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  /** ข้ามไม้ที่ spread ÷ ระยะ SL เกินนี้ (0.1 = 10%) · ไม่ส่งหรือ 0 = ไม่กรอง */
+  maxCostRatio?: number;
   oosFraction?: number;
   baselineRuns?: number;
   seed?: number;
@@ -89,6 +93,8 @@ export interface CompareRow {
   strategyName: string;
   source: string;
   signals: number;
+  /** ข้ามเพราะต้นทุนเกิน maxCostRatio */
+  skippedCost: number;
   stats: Stats;
   outOfSample: Stats;
   percentile: number | null;
@@ -132,6 +138,7 @@ export interface MultiPairRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  maxCostRatio?: number;
   enableSwap?: boolean;
 }
 
@@ -239,6 +246,7 @@ function runOne(d: Loaded, req: BacktestRequest, strategyId: string, params?: Re
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
@@ -285,6 +293,7 @@ export function backtestCompare(store: CandleStore, cfg: SymbolConfig, req: Back
       strategyName: s.name,
       source: s.source,
       signals: signals.length,
+      skippedCost: result.skippedCost,
       stats: result.stats,
       outOfSample: result.outOfSample,
       percentile: result.baseline?.percentile ?? null,
@@ -297,22 +306,29 @@ export function backtestCompare(store: CandleStore, cfg: SymbolConfig, req: Back
 /** รัน Grid Search Optimization หาค่าที่ดีที่สุดของท่า */
 export function backtestTune(store: CandleStore, cfg: SymbolConfig, req: TuneRequest): TuneResponse {
   const started = Date.now();
-  const d = load(store, cfg, req);
   const strat = getStrategy(req.strategy);
   if (!strat) throw new BacktestError(`ไม่รู้จักท่า: ${req.strategy} (มี: ${STRATEGIES.map((s) => s.id).join(', ')})`);
-
-  const grid = req.grid && Object.keys(req.grid).length > 0 ? req.grid : getDefaultTuningGrid(strat);
+  let grid = getDefaultTuningGrid(strat);
+  if (req.grid && Object.keys(req.grid).length > 0) {
+    try {
+      grid = normalizeGrid(strat, req.grid);
+    } catch (e) {
+      throw new BacktestError((e as Error).message);
+    }
+  }
+  const d = load(store, cfg, req);
 
   const res = runGridSearch(d.candles, strat, grid, {
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     riskPct: req.riskPct ?? RUN_DEFAULTS.riskPct,
     initialBalance: req.initialBalance ?? RUN_DEFAULTS.initialBalance,
     oosFraction: req.oosFraction ?? RUN_DEFAULTS.oosFraction,
-    maxCombinations: req.maxCombinations ?? 150,
+    maxCombinations: req.maxCombinations ?? MAX_COMBINATIONS,
     topBaselineRuns: req.topBaselineRuns ?? 50,
     minSignificantTrades: req.minSignificantTrades ?? 25,
     seed: req.seed ?? RUN_DEFAULTS.seed,
@@ -351,6 +367,7 @@ export function backtestWalkForward(
     tf: d.tf,
     spread: d.spread,
     maxBarsInTrade: req.maxBarsInTrade ?? 0,
+    maxCostRatio: req.maxCostRatio,
     fine: d.fine,
     swap: d.swap,
     trainDays: req.trainDays,
@@ -415,6 +432,7 @@ export function backtestMultiPair(
           tf: d.tf,
           spread: d.spread,
           maxBarsInTrade: req.maxBarsInTrade ?? 0,
+          maxCostRatio: req.maxCostRatio,
           fine: d.fine,
           swap: d.swap,
         },

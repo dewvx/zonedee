@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { generateSampleCandles, getStrategy, type Candle } from '@zonedee/core';
 import { closedOnly, createAlertEngine, evaluateEarnings, evaluateRule, isDue } from '../src/alerts/engine';
@@ -31,6 +35,7 @@ const rule = (patch: Partial<AlertRule> = {}): AlertRule => ({
   once: true,
   levelCondition: 'near-support',
   daysBefore: 3,
+  skipHighCost: false,
   notifyLine: true,
   lastCheckedBar: null,
   lastFiredAt: null,
@@ -80,6 +85,77 @@ describe('evaluateRule — ท่า', () => {
     expect(r.fires).toHaveLength(1);
     expect(r.fires[0]!.signal).toMatchObject({ direction: target.direction, entry: target.entry, sl: target.sl, tp: target.tp });
     expect(r.fires[0]!.message).toContain('ไม่ได้ส่งออเดอร์');
+  });
+});
+
+describe('ต้นทุนของสัญญาณ', () => {
+  const data = generateSampleCandles({ count: 3000, timeframe: 'M15', startPrice: 2650, seed: 5, startTime: T0 });
+  const target = getStrategy('sk-fibo')!.generate({ candles: data, tf: 'M15' }).at(-1)!;
+  const upto = data.slice(0, target.index + 1);
+  const risk = Math.abs(target.entry - target.sl);
+  const fire = (skipHighCost: boolean, spread?: number) =>
+    evaluateRule(rule({ kind: 'strategy', strategy: 'sk-fibo', price: null, skipHighCost, lastCheckedBar: upto.at(-2)!.time }), upto, 2, spread).fires;
+
+  it('บอกต้นทุนเป็น % ของระยะ SL', () => {
+    expect(fire(true, risk * 0.08)[0]!.message).toContain('ต้นทุน spread ราว 8% ของระยะ SL');
+  });
+
+  it('เกิน 10%: กฎที่เปิดข้ามไม่แจ้ง · กฎเดิมยังแจ้งพร้อมบอกต้นทุน · 10% พอดียังแจ้ง', () => {
+    expect(fire(true, risk * 0.12)).toEqual([]);
+    expect(fire(false, risk * 0.12)[0]!.message).toContain('ราว 12% ของระยะ SL');
+    expect(fire(true, risk * 0.1)).toHaveLength(1);
+  });
+
+  it('ไม่รู้ spread → แจ้งตามปกติ ไม่ใส่บรรทัดต้นทุน', () => {
+    for (const spread of [undefined, 0]) {
+      expect(fire(true, spread)).toHaveLength(1);
+      expect(fire(true, spread)[0]!.message).not.toContain('ต้นทุน');
+    }
+  });
+
+  it('กฎใหม่ข้ามไม้ต้นทุนสูง · กฎเดิมที่ไม่มีค่านี้ไม่ข้าม แม้แก้ไขอย่างอื่น', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zonedee-alert-'));
+    const path = join(dir, 'a.sqlite');
+    const alerts = new AlertStore(path);
+    try {
+      const made = alerts.createRule({ symbol: 'XAUUSD', tf: 'M15', kind: 'strategy', strategy: 'crt' });
+      expect(made.skipHighCost).toBe(true);
+      expect(alerts.updateRule(made.id, { skipHighCost: false }).skipHighCost).toBe(false);
+
+      const db = new DatabaseSync(path);
+      const { skipHighCost: _s, ...old } = made;
+      db.prepare('UPDATE alert_rules SET data = ? WHERE id = ?').run(JSON.stringify(old), made.id);
+      db.close();
+      expect(alerts.rule(made.id)!.skipHighCost).toBe(false);
+      expect(alerts.updateRule(made.id, { name: 'ชื่อใหม่' }).skipHighCost).toBe(false);
+    } finally {
+      alerts.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ตัวตรวจใช้ spread ทั่วไปของคู่นั้น', async () => {
+    const store = new CandleStore(':memory:');
+    const alerts = new AlertStore(':memory:');
+    try {
+      store.upsert('XAUUSD', 'M15', upto);
+      const made = alerts.createRule({ symbol: 'XAUUSD', tf: 'M15', kind: 'strategy', strategy: 'sk-fibo', skipHighCost: false });
+      alerts.patchState(made.id, { lastCheckedBar: upto.at(-2)!.time });
+      const engine = createAlertEngine({
+        store,
+        alerts,
+        line: { configured: false, push: async () => {}, quota: async () => ({ limit: null, used: 0 }) },
+        findSymbol,
+        now: () => upto.at(-1)!.time + 15 * M,
+        runFetch: async () => ({ symbol: 'XAUUSD', source: 'mt5', total: 0, errors: [], durationMs: 0 }),
+      });
+      await engine.tick(true);
+      const pct = ((0.35 / risk) * 100).toFixed(0);
+      expect(alerts.events()[0]!.message).toContain(`ต้นทุน spread ราว ${pct}% ของระยะ SL`);
+    } finally {
+      store.close();
+      alerts.close();
+    }
   });
 });
 

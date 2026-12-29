@@ -34,6 +34,8 @@ export interface AlertRule {
   levelCondition: LevelCondition;
   /** earnings: เตือนล่วงหน้ากี่วัน */
   daysBefore: number;
+  /** strategy: ไม่แจ้งไม้ที่ spread เกิน COST_LIMIT ของระยะ SL (D24) — กฎที่สร้างก่อนมีค่านี้ = false */
+  skipHighCost: boolean;
   /** ส่งเข้า LINE ด้วย (ไม่งั้นแจ้งแค่ในแอป) */
   notifyLine: boolean;
   /** เวลาเปิดของแท่งปิดล่าสุดที่ตรวจแล้ว (กันแจ้งซ้ำ/แจ้งย้อนหลัง) · earnings: วันประกาศงบที่แจ้งไปแล้ว */
@@ -119,12 +121,13 @@ export class AlertStore {
   }
 
   private ruleFrom(row: Row): AlertRule {
-    // levelCondition / daysBefore มาทีหลัง — กฎเก่าไม่มี
+    // levelCondition / daysBefore / skipHighCost มาทีหลัง — กฎเก่าไม่มี
     const d = JSON.parse(row.data) as AlertRule;
     return {
       ...d,
       levelCondition: d.levelCondition ?? 'near-support',
       daysBefore: d.daysBefore ?? 3,
+      skipHighCost: d.skipHighCost ?? false,
       id: row.id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -193,6 +196,7 @@ export class AlertStore {
       once: kind === 'price' ? m.once !== false : false,
       levelCondition,
       daysBefore,
+      skipHighCost: m.skipHighCost !== false,
       notifyLine: m.notifyLine !== false,
       lastCheckedBar: reset || (base && !base.enabled && m.enabled) ? null : num(m.lastCheckedBar),
       lastFiredAt: num(m.lastFiredAt),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketStart, isBucketClosed, isUsDst, nyCloseBucketStart, resample } from '../src/resample';
+import { bucketStart, isBucketClosed, isEuDst, isUsDst, nyCloseBucketStart, resample } from '../src/resample';
 import { generateSampleCandles } from '../src/sample-data';
 import { TIMEFRAME_MS, type Candle } from '../src/types';
 
@@ -38,6 +38,25 @@ describe('isUsDst', () => {
     expect(isUsDst(Date.UTC(2026, 10, 1, 5, 59, 59))).toBe(true);
     // 06:00:00 UTC กลับเป็น EST (false)
     expect(isUsDst(Date.UTC(2026, 10, 1, 6, 0, 0))).toBe(false);
+  });
+});
+
+describe('isEuDst', () => {
+  it('จุดเริ่ม มี.ค. 2026 (อาทิตย์สุดท้าย: 29 มี.ค. 01:00 UTC)', () => {
+    expect(isEuDst(Date.UTC(2026, 2, 29, 0, 59, 59))).toBe(false);
+    expect(isEuDst(Date.UTC(2026, 2, 29, 1, 0, 0))).toBe(true);
+  });
+
+  it('จุดจบ ต.ค. 2026 (อาทิตย์สุดท้าย: 25 ต.ค. 01:00 UTC)', () => {
+    expect(isEuDst(Date.UTC(2026, 9, 25, 0, 59, 59))).toBe(true);
+    expect(isEuDst(Date.UTC(2026, 9, 25, 1, 0, 0))).toBe(false);
+  });
+
+  it('วันที่ 31 เป็นวันอาทิตย์พอดี (มี.ค. 2024, ต.ค. 2027)', () => {
+    expect(isEuDst(Date.UTC(2024, 2, 31, 0, 59, 59))).toBe(false);
+    expect(isEuDst(Date.UTC(2024, 2, 31, 1, 0, 0))).toBe(true);
+    expect(isEuDst(Date.UTC(2027, 9, 31, 0, 59, 59))).toBe(true);
+    expect(isEuDst(Date.UTC(2027, 9, 31, 1, 0, 0))).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getDefaultTuningGrid, type TuningGrid } from '@zonedee/core';
+import { MAX_COMBINATIONS, getDefaultTuningGrid, getStrategy, normalizeGrid, type TuningGrid } from '@zonedee/core';
 import { Icon } from './Icon';
 import { Note } from './ui';
 
@@ -22,19 +22,8 @@ interface TuneModalProps {
   running: boolean;
 }
 
-function parseCandidateValues(text: string): (string | number | boolean)[] {
-  return text
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => {
-      const lower = s.toLowerCase();
-      if (lower === 'true') return true;
-      if (lower === 'false') return false;
-      const num = Number(s);
-      return !isNaN(num) && s !== '' ? num : s;
-    });
-}
+/** ข้อความในช่อง → รายการค่า (ชนิดและช่วงตรวจใน normalizeGrid) */
+const splitValues = (text: string) => text.split(',').map((s) => s.trim()).filter(Boolean);
 
 function initGridFromDefaults(stratId: string): Record<string, string> {
   const def = getDefaultTuningGrid(stratId);
@@ -70,17 +59,16 @@ export function TuneModal({
     }
   }, [isOpen, strategyId]);
 
-  // คำนวณจำนวนชุดค่าผสม
-  const parsedGrid = useMemo(() => {
-    const grid: TuningGrid = {};
-    for (const [k, txt] of Object.entries(gridText)) {
-      const vals = parseCandidateValues(txt);
-      if (vals.length > 0) {
-        grid[k] = vals;
-      }
+  // แปลงและตรวจค่าที่พิมพ์กับที่ท่ารับจริง
+  const { grid: parsedGrid, problem } = useMemo((): { grid: TuningGrid; problem: string | null } => {
+    const raw: TuningGrid = {};
+    for (const [k, txt] of Object.entries(gridText)) raw[k] = splitValues(txt);
+    try {
+      return { grid: normalizeGrid(getStrategy(strategyId)!, raw), problem: null };
+    } catch (e) {
+      return { grid: raw, problem: (e as Error).message };
     }
-    return grid;
-  }, [gridText]);
+  }, [gridText, strategyId]);
 
   const totalCombinations = useMemo(() => {
     const keys = Object.keys(parsedGrid);
@@ -122,6 +110,7 @@ export function TuneModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (problem) return;
     if (totalCombinations === 0) {
       setError('กรุณากำหนดค่าอย่างน้อย 1 ตัวแปร');
       return;
@@ -177,11 +166,11 @@ export function TuneModal({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             <Note kind="ok">
-              ระบบจะทดสอบทุกชุดค่าผสม (Cartesian Product) หาชุดที่กำไรดีที่สุดทั้ง in-sample และ out-of-sample
+              ระบบจะทดสอบชุดค่าผสม (ไม่เกิน {MAX_COMBINATIONS} ชุด) หาชุดที่ได้ผลดีที่สุดทั้ง in-sample และ out-of-sample
               พร้อมวัดความได้เปรียบทางสถิติเทียบกับการสุ่ม (Random Baseline) ใน 8 อันดับแรก
             </Note>
 
-            {error && <Note kind="bad">{error}</Note>}
+            {(problem ?? error) && <Note kind="bad">{problem ?? error}</Note>}
 
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -263,8 +252,8 @@ export function TuneModal({
                   <div className="rounded-lg border border-line bg-panel p-2 text-xs">
                     <span className="text-muted">ชุดค่าผสมทั้งหมด: </span>
                     <span className="font-semibold tabular-nums text-fg">{totalCombinations} ชุด</span>
-                    {totalCombinations > 150 && (
-                      <span className="ml-1.5 text-warn text-[11px]">(ค่อนข้างเยอะ อาจใช้เวลาเพิ่มขึ้น)</span>
+                    {totalCombinations > MAX_COMBINATIONS && (
+                      <span className="ml-1.5 text-warn text-[11px]">(ลองได้ {MAX_COMBINATIONS} ชุด จะเลือกกระจายให้ทั่วทุกค่า)</span>
                     )}
                   </div>
                 </div>
@@ -288,7 +277,7 @@ export function TuneModal({
               </button>
               <button
                 type="submit"
-                disabled={running || totalCombinations === 0}
+                disabled={running || problem !== null || totalCombinations === 0}
                 className="btn btn-primary min-w-36"
               >
                 {running ? (
@@ -299,7 +288,7 @@ export function TuneModal({
                 ) : (
                   <>
                     <Icon name="sliders" size={14} />
-                    เริ่มค้นหา ({totalCombinations} ชุด)
+                    เริ่มค้นหา ({Math.min(totalCombinations, MAX_COMBINATIONS)} ชุด)
                   </>
                 )}
               </button>

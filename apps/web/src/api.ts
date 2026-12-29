@@ -149,6 +149,8 @@ export interface BacktestRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  /** ข้ามไม้ที่ spread ÷ ระยะ SL เกินนี้ (0.1 = 10%) · 0 = ไม่กรอง */
+  maxCostRatio?: number;
   oosFraction?: number;
   baselineRuns?: number;
   enableSwap?: boolean;
@@ -182,6 +184,7 @@ export interface CompareRow {
   strategyName: string;
   source: string;
   signals: number;
+  skippedCost: number;
   stats: Stats;
   outOfSample: Stats;
   percentile: number | null;
@@ -225,6 +228,7 @@ export interface MultiPairRequest {
   riskPct?: number;
   initialBalance?: number;
   maxBarsInTrade?: number;
+  maxCostRatio?: number;
   enableSwap?: boolean;
 }
 
@@ -383,6 +387,7 @@ export interface AlertRule {
   once: boolean;
   levelCondition: LevelCondition;
   daysBefore: number;
+  skipHighCost: boolean;
   notifyLine: boolean;
   lastCheckedBar: number | null;
   lastFiredAt: number | null;

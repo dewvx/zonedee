@@ -1,17 +1,30 @@
 import type { Candle, Timeframe } from '../types';
-import type { DetectorConfig } from '../config';
-import type { ParamValue, StrategyDef } from '../strategies/types';
+import { DEFAULTS, type DetectorConfig } from '../config';
+import { createRng } from '../random';
+import { STRATEGIES, getStrategy } from '../strategies';
+import type { ParamSpec, ParamValue, StrategyDef } from '../strategies/types';
 import type { BaselineResult, Stats } from './types';
-import { runBacktest, type RunOptions } from './run';
+import { RUN_DEFAULTS, runBacktest, type RunOptions } from './run';
 
-export const DETECTOR_CONFIG_KEYS = new Set([
-  'swingLength',
-  'equalBodyTolAtr',
-  'breakBy',
-  'touchBy',
-  'boBreakBy',
-  'atrPeriod',
-]);
+/** ค่าของ detector ที่จูนได้กับทุกท่า (ท่าเองมีค่าของตัวเองใน `params`) */
+export const DETECTOR_PARAMS: readonly ParamSpec[] = [
+  { key: 'swingLength', label: 'swing (จำนวนแท่งซ้าย/ขวา)', type: 'number', default: DEFAULTS.swingLength, min: 1, max: 20, step: 1 },
+  {
+    key: 'breakBy',
+    label: 'ทะลุด้วย',
+    type: 'select',
+    default: DEFAULTS.breakBy,
+    options: [
+      { value: 'close', label: 'ราคาปิด' },
+      { value: 'wick', label: 'ไส้' },
+    ],
+  },
+  { key: 'atrPeriod', label: 'จำนวนแท่งของ ATR', type: 'number', default: DEFAULTS.atrPeriod, min: 2, max: 200, step: 1 },
+];
+export const DETECTOR_CONFIG_KEYS = new Set(DETECTOR_PARAMS.map((p) => p.key));
+
+/** จำนวนชุดค่าสูงสุดต่อการจูนหนึ่งครั้ง */
+export const MAX_COMBINATIONS = 150;
 
 export type TuningGrid = Record<string, ParamValue[]>;
 
@@ -39,7 +52,7 @@ export interface GridSearchRow {
 }
 
 export interface GridSearchOptions extends RunOptions {
-  /** จำกัดจำนวน combination สูงสุดกันเครื่องค้าง (ค่าเริ่มต้น 150) */
+  /** จำกัดจำนวน combination สูงสุดกันเครื่องค้าง (ค่าเริ่มต้น MAX_COMBINATIONS) เกินแล้วเลือกกระจายทั้งช่วง */
   maxCombinations?: number;
   /** จำนวนรอบสุ่มเทียบสำหรับ candidate ชั้นนำ (ค่าเริ่มต้น 100) */
   topBaselineRuns?: number;
@@ -123,49 +136,85 @@ export function computeRowScore(stats: Stats, oos: Stats, baseline: BaselineResu
   return score;
 }
 
-/** สร้าง Grid ค่าเริ่มต้นสำหรับการจูนพารามิเตอร์ของท่า */
+/**
+ * ค่าที่ลองจูนเป็นค่าเริ่มต้นของแต่ละท่า — ทุกค่าต้องเปลี่ยนผลจริง และทุกชุดรวมไม่เกิน MAX_COMBINATIONS (มีเทสต์คุม)
+ * ท่าที่ตั้งเป้าเป็น R คงที่ไม่ใส่ minRR เพราะเป้าสูงกว่าขั้นต่ำอยู่แล้ว
+ */
+const DEFAULT_GRIDS: Record<string, TuningGrid> = {
+  'ema-cross': { emaFast: [9, 13], emaSlow: [21, 34, 55], rr: [1.5, 2, 3] },
+  'sk-fibo': { entryLevel: ['0.5', '0.618', '0.786'], tpExt: [1.618, 1.809, 2] },
+  amd: { entryMode: ['limit', 'market'], tpMode: ['opposite_range', 'rr'], minRR: [1.5, 2] },
+  'fvg-sweep': { rr: [1.5, 2, 3], slBufferAtr: [0.05, 0.1, 0.2] },
+  'ob-mss': { rr: [1.5, 2, 3], slBufferAtr: [0.05, 0.1, 0.2] },
+  'rbs-sbr': { rr: [1.5, 2, 3], entryMode: ['limit', 'market'], slBufferAtr: [0.1, 0.2] },
+  'bo-3tf': { entryMode: ['limit', 'market'], slBufferAtr: [0.05, 0.1, 0.2], minRR: [1, 1.5, 2] },
+  crt: { entryMode: ['limit', 'market'], slBufferAtr: [0.05, 0.1, 0.2], minRR: [1, 1.5, 2] },
+};
+
+/** ชุดค่าเริ่มต้นสำหรับจูนท่า (ส่งเป็น id หรือ StrategyDef ก็ได้ชุดเดียวกัน) */
 export function getDefaultTuningGrid(strategyOrId: StrategyDef | string): TuningGrid {
-  const stratId = typeof strategyOrId === 'string' ? strategyOrId : strategyOrId.id;
-  const grid: TuningGrid = {
-    swingLength: [2, 3, 5],
-    breakBy: ['close', 'wick'],
-  };
+  const strategy = typeof strategyOrId === 'string' ? getStrategy(strategyOrId) : strategyOrId;
+  if (!strategy) throw new Error(`ไม่รู้จักท่า: ${String(strategyOrId)} (มี: ${STRATEGIES.map((s) => s.id).join(', ')})`);
+  return { swingLength: [2, 3, 5], breakBy: ['close', 'wick'], ...DEFAULT_GRIDS[strategy.id] };
+}
 
-  switch (stratId) {
-    case 'ema-cross':
-      grid['fast'] = [9, 13, 21];
-      grid['slow'] = [21, 34, 55];
-      grid['rr'] = [1.5, 2.0, 3.0];
-      break;
-    case 'sk-fibo':
-      grid['entryLevel'] = [0.5, 0.618, 0.786];
-      grid['rr'] = [1.5, 2.0, 2.5, 3.0];
-      break;
-    case 'liquidity-sweep':
-      grid['requireChoch'] = [true, false];
-      grid['rr'] = [1.5, 2.0, 3.0];
-      break;
-    case 'amd':
-      grid['entryMode'] = ['fvg', 'market'];
-      grid['minRR'] = [1.5, 2.0];
-      grid['rr'] = [1.5, 2.0, 2.5, 3.0];
-      break;
-    default:
-      if (typeof strategyOrId !== 'string' && strategyOrId.params) {
-        for (const p of strategyOrId.params) {
-          if (p.key === 'rr') grid['rr'] = [1.5, 2.0, 2.5, 3.0];
-          else if (p.key === 'entryMode') grid['entryMode'] = ['limit', 'market'];
-          else if (p.key === 'entryLevel') grid['entryLevel'] = [0.5, 0.618, 0.786];
-          else if (p.key === 'slBufferAtr') grid['slBufferAtr'] = [0.05, 0.1, 0.2];
-          else if (p.key === 'minRR') grid['minRR'] = [1.0, 1.5, 2.0];
-        }
-      } else {
-        grid['rr'] = [1.5, 2.0, 3.0];
-      }
-      break;
+function normalizeValue(spec: ParamSpec, raw: ParamValue): ParamValue {
+  const bad = (why: string) => new Error(`${spec.key} = "${String(raw)}" ใช้ไม่ได้ ${why}`);
+  if (spec.type === 'select') {
+    const v = String(raw);
+    if (!spec.options?.some((o) => o.value === v)) throw bad(`(เลือกได้: ${spec.options?.map((o) => o.value).join(', ')})`);
+    return v;
   }
+  if (spec.type === 'boolean') {
+    if (raw === true || raw === 'true') return true;
+    if (raw === false || raw === 'false') return false;
+    throw bad('(เลือกได้: true, false)');
+  }
+  const v = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw bad('ต้องเป็นตัวเลข');
+  if (spec.step === 1 && !Number.isInteger(v)) throw bad('ต้องเป็นจำนวนเต็ม');
+  const [min, max] = [spec.min ?? -Infinity, spec.max ?? Infinity];
+  if (v < min || v > max) throw bad(`(ใส่ได้ ${min} ถึง ${max})`);
+  return v;
+}
 
-  return grid;
+/**
+ * แปลงชนิดของค่าให้ตรงกับที่ท่ารับ (หน้าเว็บและ CLI ส่งเป็นข้อความได้) และตัดค่าซ้ำ
+ * throw พร้อมชื่อค่า เมื่อท่าไม่มีค่านั้น ค่าไม่อยู่ในตัวเลือก หรืออยู่นอกช่วง — ไม่แทนด้วยค่าเดิมเงียบๆ
+ */
+export function normalizeGrid(strategy: StrategyDef, grid: TuningGrid): TuningGrid {
+  const specs = [...DETECTOR_PARAMS, ...strategy.params];
+  const out: TuningGrid = {};
+  for (const [key, values] of Object.entries(grid)) {
+    const spec = specs.find((p) => p.key === key);
+    if (!spec) throw new Error(`${strategy.name} ไม่มีค่าชื่อ ${key} (มี: ${specs.map((p) => p.key).join(', ')})`);
+    if (values.length === 0) throw new Error(`${key} ยังไม่ได้ใส่ค่า`);
+    out[key] = [...new Set(values.map((v) => normalizeValue(spec, v)))];
+  }
+  return out;
+}
+
+/**
+ * เกิน max: สุ่มเลือกแบบได้ชุดเดิมทุกครั้ง โดยเก็บให้**ทุกค่าของทุกตัวแปรได้ลองก่อน** แล้วค่อยเติมจนครบ
+ * (เลือกเว้นระยะเท่าๆ กันไม่ได้ เพราะจังหวะไปตรงกับตัวแปรท้ายๆ แล้วบางค่าไม่ถูกลองเลย)
+ */
+export function pickCombinations(all: readonly Record<string, ParamValue>[], max: number): Record<string, ParamValue>[] {
+  if (all.length <= max) return [...all];
+  const rng = createRng(RUN_DEFAULTS.seed);
+  const order = all.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  const seen = new Set<string>();
+  const covers: number[] = [];
+  const rest: number[] = [];
+  for (const i of order) {
+    const fresh = Object.entries(all[i]!).map(([k, v]) => `${k}=${v}`).filter((x) => !seen.has(x));
+    (fresh.length ? covers : rest).push(i);
+    for (const x of fresh) seen.add(x);
+  }
+  return [...covers, ...rest].slice(0, max).sort((a, b) => a - b).map((i) => all[i]!);
 }
 
 /**
@@ -177,14 +226,14 @@ export function runGridSearch(
   grid: Record<string, ParamValue[]>,
   opts: GridSearchOptions,
 ): GridSearchResult {
-  const maxCombs = opts.maxCombinations ?? 150;
+  const maxCombs = opts.maxCombinations ?? MAX_COMBINATIONS;
   const topBaselineRuns = opts.topBaselineRuns ?? 100;
   const minSigTrades = opts.minSignificantTrades ?? 25;
 
   // 1. สร้างรายการ combinations ทั้งหมด
-  const entries = Object.entries(grid).filter(([, vals]) => Array.isArray(vals) && vals.length > 0);
+  const entries = Object.entries(normalizeGrid(strategy, grid)).filter(([, vals]) => vals.length > 0);
   const allCombinations = cartesianProduct(entries);
-  const combinationsToTest = allCombinations.slice(0, maxCombs);
+  const combinationsToTest = pickCombinations(allCombinations, maxCombs);
 
   // 2. รัน simulation แต่ละ combination อย่างรวดเร็ว (ยังไม่สุ่ม baseline ในรอบแรก)
   const preliminaryRows: GridSearchRow[] = [];
