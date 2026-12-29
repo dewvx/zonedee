@@ -7,7 +7,7 @@ import { backupPaths, listBackups, restoreBackup } from './backup';
 const ENV_FILE = resolve(import.meta.dirname, '../../../.env');
 if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
-const LABEL = { journal: 'Journal และไม้ฝึก', learn_answers: 'ผลเรียน', watchlist: 'รายการลงทุน', user_symbols: 'หุ้นที่เพิ่มเอง', alert_rules: 'กฎแจ้งเตือน' };
+const LABEL = { journal: 'Journal และไม้ฝึก', learn_answers: 'ผลเรียน', watchlist: 'รายการลงทุน', user_symbols: 'หุ้นที่เพิ่มเอง', alert_rules: 'กฎแจ้งเตือน', judge_runs: 'การลองและสอบ AI ตรวจไม้', judge_answers: 'คำตัดสินของ AI' };
 const paths = backupPaths();
 const name = process.argv[2];
 

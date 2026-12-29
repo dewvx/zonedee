@@ -20,10 +20,13 @@ import { createScanner } from './scanner';
 import { UserSymbolStore, createSymbolRegistry } from './user-symbols';
 import { WatchlistStore } from './watchlist';
 import { usStock } from './symbols';
+import { createAgyQueue } from './judge/queue';
+import { createJudgeService } from './judge/service';
+import { JudgeStore } from './judge/store';
 import { createLearnService } from './learn';
 import { createPracticeService } from './practice';
 import { createTodayService } from './today';
-import { createAgy } from './weekly/agy';
+import { agyUsage, agyVersion, createAgy } from './weekly/agy';
 import { WEEKLY } from './weekly/config';
 import { createDiscord } from './weekly/discord';
 import { createWeeklyService } from './weekly/service';
@@ -58,6 +61,9 @@ const engine = createAlertEngine({
   log: console.log,
   earnings: (symbol) => earnings.ensure(symbol),
 });
+// agy ใช้โควต้าร่วมกัน จึงเรียกทีละงาน แผนสัปดาห์ได้คิวก่อน AI ตรวจไม้
+const agyBin = process.env.AGY_BIN || undefined;
+const agyQueue = createAgyQueue();
 // แผนรายสัปดาห์: agy เขียน แอปตรวจ เก็บใน <root>/weekly/ (ไม่ขึ้น git)
 const findOrStock = (symbol: string) => registry.find(symbol) ?? usStock(symbol, symbol, 20);
 const weekly = createWeeklyService({
@@ -67,13 +73,25 @@ const weekly = createWeeklyService({
     [...new Set([...WEEKLY.forex, ...watchlist.list().map((w) => w.symbol)])].slice(0, WEEKLY.maxSymbols).map(findOrStock),
   findSymbol: findOrStock,
   earnings: (symbol) => earnings.get(symbol),
-  agy: createAgy({ bin: process.env.AGY_BIN || undefined, model: process.env.AGY_MODEL || undefined }),
+  agy: agyQueue.wrap(createAgy({ bin: agyBin, model: process.env.AGY_MODEL || undefined }), 0),
   discord: createDiscord(process.env.DISCORD_WEBHOOK_URL),
   dir: process.env.ZONEDEE_WEEKLY_DIR ?? resolve(import.meta.dirname, '../../../weekly'),
   log: console.log,
 });
 const journal = new JournalStore(DEFAULT_DB_PATH);
 const learn = createLearnService({ store, dbPath: DEFAULT_DB_PATH, symbols: registry.list });
+// AI ตรวจไม้: ตัดสินเข้าหรือข้ามบนกระดาษเท่านั้น ไม่ส่งไป LINE, Discord หรือโบรกเกอร์
+const judgeModel = process.env.AGY_JUDGE_MODEL || undefined;
+const judge = createJudgeService({
+  store,
+  judge: new JudgeStore(DEFAULT_DB_PATH),
+  findSymbol: registry.find,
+  agy: agyQueue.wrap(createAgy({ bin: agyBin, model: judgeModel }), 1),
+  version: () => agyVersion({ bin: agyBin }),
+  usage: () => agyUsage({ bin: agyBin }),
+  model: judgeModel,
+  log: console.log,
+});
 const backup = createBackup(backupPaths(), { log: console.log });
 const app = createApp({
   store,
@@ -94,6 +112,7 @@ const app = createApp({
   learn,
   practice: createPracticeService({ store, journal, findSymbol: registry.find, listSymbols: registry.list }),
   today: createTodayService({ learn, journal, weekly, backup }),
+  judge,
 });
 engine.start(30_000);
 weekly.start();

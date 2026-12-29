@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createAgy } from '../src/weekly/agy';
+import { AgyNoAnswer, createAgy } from '../src/weekly/agy';
 import { DISCLAIMER, WEEKLY } from '../src/weekly/config';
 import { createDiscord } from '../src/weekly/discord';
 import { commandLength, makeBatches, planPrompt } from '../src/weekly/prompt';
@@ -27,6 +27,10 @@ describe('เรียก agy', () => {
     ['CRASH', 'quota exceeded'],
   ])('%s → บอกสาเหตุ', async (word, msg) => {
     await expect(fake().run(word, {})).rejects.toThrow(msg);
+  });
+  it('แยกได้ว่า agy ตอบกลับมาแต่ไม่มีคำตอบ หรือ agy ล่ม', async () => {
+    for (const word of ['EMPTY', 'DENIED']) await expect(fake().run(word, {})).rejects.toBeInstanceOf(AgyNoAnswer);
+    for (const word of ['BROKEN', 'CRASH']) await expect(fake().run(word, {})).rejects.not.toBeInstanceOf(AgyNoAnswer);
   });
   it('ค้างเกินเวลา → หยุดแล้วบอก', async () => {
     await expect(fake({ timeoutMs: 400 }).run('HANG', {})).rejects.toThrow('ใช้เวลาเกิน');

@@ -13,7 +13,7 @@ import { DEFAULT_DB_PATH } from './store';
  *   <dir>/images/              รูปใน journal (เพิ่มอย่างเดียว ไม่ลบ)
  */
 export const BACKUP = {
-  tables: ['journal', 'learn_answers', 'watchlist', 'user_symbols', 'alert_rules'] as const,
+  tables: ['journal', 'learn_answers', 'watchlist', 'user_symbols', 'alert_rules', 'judge_runs', 'judge_answers'] as const,
   keepDays: 14,
   /** เคยมีอย่างน้อยเท่านี้แล้วเหลือ 0 = ผิดปกติ → หยุดลบชุดเก่า */
   suspectRows: 5,
