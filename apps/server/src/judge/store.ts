@@ -8,6 +8,9 @@ import type { JudgeAnswer } from './prompt';
 export type RunStatus = 'running' | 'waiting' | 'paused' | 'passed' | 'failed' | 'unknown' | 'no-better' | 'void';
 export const isOpen = (s: RunStatus) => s === 'running' || s === 'waiting' || s === 'paused';
 
+/** รอได้นานเท่านี้ถ้าโปรแกรมอื่น (เช่น npm run fetch) กำลังเขียนฐานข้อมูลอยู่ */
+const BUSY_MS = 10_000;
+
 export interface JudgeRun {
   id: string;
   kind: 'pilot' | 'exam';
@@ -51,6 +54,7 @@ export class JudgeStore {
     if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`
+      PRAGMA busy_timeout = ${BUSY_MS};
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS judge_runs (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS judge_answers (run_id TEXT NOT NULL, item_id TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, item_id));

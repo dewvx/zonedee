@@ -10,6 +10,9 @@ export interface JudgeAnswer {
   confidence: number;
 }
 
+/** เพิ่มเลขนี้เมื่อแก้ตัวตรวจคำตอบ หรือโค้ดที่คิดข้อมูลให้ AI (เทรนด์ แนว โครงสร้าง) เพราะเวอร์ชันมองไม่เห็นเอง */
+export const JUDGE_REV = 1;
+
 /** ความยาวสูงสุดของข้อความแต่ละช่อง */
 export const ANSWER_MAX = { note: 240, reason: 400 };
 
@@ -76,7 +79,7 @@ ${JUDGE_CHECKS.map((c, i) => `${i + 1}. ${c.id} = ${c.label}: ${c.hint}`).join('
 กติกา (โปรแกรมจะตรวจ ถ้าผิด คำตอบทั้งหมดใช้ไม่ได้):
 - ${NO_TOOLS}
 - เขียนภาษาไทยง่ายๆ note ไม่เกิน ${ANSWER_MAX.note} ตัวอักษร ช่องอื่นไม่เกิน ${ANSWER_MAX.reason} ห้ามเว้นว่าง
-- พูดระยะเป็น ATR หรือ R ห้ามเขียนราคา ใช้เฉพาะตัวเลขในหัวข้อ "ตัวเลขที่โปรแกรมคิดให้" และ "แนวรับต้าน H4" ห้ามคำนวณตัวเลขใหม่
+- พูดระยะเป็น ATR หรือ R ห้ามเขียนราคา ใช้เฉพาะตัวเลขในหัวข้อ "ตัวเลขที่โปรแกรมคิดให้" และ "แนวรับต้าน H4" กับค่าของท่า (เช่น EMA 9/21) ห้ามคำนวณตัวเลขใหม่
 - ห้ามเสนอให้แก้จุดเข้า SL TP เป้า หรือขนาดไม้
 - ห้ามรับประกันผล ห้ามใช้คำว่า รับประกัน การันตี ชัวร์ แน่นอน และห้ามใส่ลิงก์
 
@@ -112,6 +115,7 @@ const EXAMPLE: JudgePacket = (() => {
 /** คำสั่ง + รูปแบบข้อมูล + เช็กลิสต์ + คำอธิบายท่า + โมเดล — อย่างใดเปลี่ยน = เวอร์ชันใหม่ ต้องลองและสอบใหม่ */
 export function judgeVersion(model: string, strategies: readonly StrategyDef[] = STRATEGIES): string {
   const parts = [
+    JUDGE_REV,
     judgePrompt(EXAMPLE),
     JUDGE_SCHEMA,
     { windowBars: JUDGE.windowBars, bars: JUDGE.bars, costLevels: JUDGE.costLevels, sessionStart: JUDGE.sessionStart },

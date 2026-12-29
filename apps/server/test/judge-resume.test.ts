@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { createBackup, listBackups, restoreBackup } from '../src/backup';
 import { JUDGE_RETRY } from '../src/judge/service';
 import { JudgeStore } from '../src/judge/store';
 import { CandleStore } from '../src/store';
+import { AgyNoAnswer } from '../src/weekly/agy';
 import { N, SMALL, answer, knows, make, passed, run, setup, t, truth } from './judge-kit';
 
 setup();
@@ -28,11 +30,9 @@ describe('agy ล่มและโควต้าหมด', () => {
       return answer(truth(p) > 0 ? 'enter' : 'skip');
     };
     const r = await run(s, 'exam');
-    // โควต้ากลับมาพอดีระหว่างไม้ที่พักกับไม้ถัดไปได้ ไม้ที่พักจึงอาจกลายเป็นใช้ไม่ได้ไม่เกินหนึ่งไม้ต่อครั้ง
-    expect(r).toMatchObject({ status: 'passed', note: null, progress: { done: 4 * N } });
-    expect(r.progress.unusable).toBeLessThanOrEqual(1);
-    expect(new Set(answered).size).toBe(4 * N);
-    expect(answered).toHaveLength(4 * N);
+    expect(r).toMatchObject({ status: 'passed', note: null, progress: { done: 4 * N, unusable: 0 } });
+    expect(new Set(answered).size).toBe(answered.length);
+    expect(answered.length).toBeLessThanOrEqual(4 * N + 1); // อาจถามไม้สำรองเกินไปหนึ่งไม้ตอนโควต้ากลับมา
     expect(seen).toContain('waiting');
     expect(t.waits.filter((w) => w === JUDGE_RETRY.waitMs).length).toBeGreaterThan(3);
   });
@@ -62,9 +62,88 @@ describe('agy ล่มและโควต้าหมด', () => {
     };
     const r = await run(s, kind);
     expect(r).toMatchObject({ status: 'passed', progress: { unusable: 1 } });
-    expect(t.prompts.filter((p) => p === stuck)).toHaveLength(3);
-    expect(t.waits).toEqual([...JUDGE_RETRY.itemMs]);
+    // ลองครบ 3 ครั้ง → ถามไม้อื่นได้ แปลว่า agy ไม่ได้ล่ม → กลับมาลองอีกรอบเดียวก่อนตัดใจ
+    expect(t.prompts.filter((p) => p === stuck)).toHaveLength(6);
+    expect(t.waits).toEqual([...JUDGE_RETRY.itemMs, ...JUDGE_RETRY.itemMs]);
     expect(s.items(r.id).find((x) => x.status === 'unusable')!.errors).toEqual(['agy ไม่ตอบ']);
+  });
+});
+
+describe('ไม้ที่ agy ไม่ตอบเลยทั้งที่ agy ปกติ', () => {
+  it.each([
+    ['ไม้สุดท้าย', [N]],
+    ['สองไม้ติดกัน', [3, 4]],
+    ['สองไม้สุดท้าย', [N - 1, N]],
+  ])('%s ของขั้นลอง → ไม่ค้าง', async (_name, bad) => {
+    const s = make({ ...SMALL, pilot: { ...SMALL.pilot, minValid: N - 2 } });
+    const stuck = new Set<string>();
+    const seen: string[] = [];
+    t.decide = (p, n) => {
+      if (!seen.includes(p)) seen.push(p);
+      if (bad.includes(seen.indexOf(p) + 1)) {
+        stuck.add(p);
+        return new Error('timeout');
+      }
+      return answer(n % 2 ? 'enter' : 'skip');
+    };
+    const r = await run(s, 'pilot');
+    expect(r).toMatchObject({ status: 'passed', progress: { done: 2 * N, unusable: bad.length } });
+    expect(stuck.size).toBe(bad.length);
+  });
+
+  it('โมเดลไม่ยอมเดา (agy ตอบกลับมาแต่ไม่มีคำตอบ) → จบได้ ไม่ต้องรอโควต้า', async () => {
+    const s = make();
+    t.onCall = (n) => {
+      if (n > N) throw new AgyNoAnswer('agy ไม่ได้ให้คำตอบ (สถานะ SUCCESS)');
+    };
+    const r = await run(s, 'pilot');
+    expect(r).toMatchObject({ status: 'passed', progress: { done: 2 * N } });
+    expect(t.waits).not.toContain(JUDGE_RETRY.waitMs);
+  });
+});
+
+describe('ฐานข้อมูลถูกล็อกชั่วคราว', () => {
+  it('บันทึกคำตอบซ้ำจนสำเร็จ ไม่ถาม AI ไม้เดิมอีก', async () => {
+    const s = make();
+    const real = t.judge.saveRecord.bind(t.judge);
+    let fails = 3;
+    t.judge.saveRecord = (id, r) => {
+      if (fails-- > 0) throw new Error('database is locked');
+      real(id, r);
+    };
+    const r = await run(s, 'pilot');
+    expect(r).toMatchObject({ status: 'passed', progress: { unusable: 0 } });
+    expect(new Set(t.prompts).size).toBe(t.prompts.length);
+  });
+
+  it('ล็อกไม่เลิก → พักพร้อมบอกปัญหา server ไม่ล้ม', async () => {
+    const s = make();
+    t.onCall = () => {
+      t.judge.saveRecord = t.judge.saveRun = () => {
+        throw new Error('database is locked');
+      };
+    };
+    s.start('pilot');
+    await expect(s.idle()).resolves.toBeUndefined();
+    expect(s.overview()).toMatchObject({ step: null, lastError: 'database is locked' });
+  });
+
+  it('อีกโปรแกรมล็อกฐานข้อมูลอยู่ครู่หนึ่ง → รอ ไม่ล้มทันที', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'zonedee-lock-'));
+    try {
+      const path = join(root, 'db.sqlite');
+      const store = new JudgeStore(path);
+      const code = `const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]); db.exec('BEGIN IMMEDIATE'); console.log('locked'); setTimeout(() => { db.exec('COMMIT'); db.close(); }, 400);`;
+      const other = spawn(process.execPath, ['--no-warnings', '-e', code, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const closed = new Promise((r) => other.on('close', r));
+      await new Promise((r) => other.stdout.once('data', r));
+      store.savePrompt('r', 'i', 'x');
+      expect(store.prompt('r', 'i')).toBe('x');
+      await closed;
+      store.close();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

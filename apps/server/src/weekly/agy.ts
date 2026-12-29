@@ -90,6 +90,9 @@ function exec(bin: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
   });
 }
 
+/** agy ทำงานปกติและตอบกลับมาแล้ว แต่ไม่มีคำตอบตามรูปแบบ (ต่างจาก agy ล่มหรือโควต้าหมด) */
+export class AgyNoAnswer extends Error {}
+
 /** อ่านผลจาก --output-format json — status SUCCESS แต่ไม่มีคำตอบก็เคยเจอ จึงดูที่ structured_output */
 export function parseAgy(stdout: string): unknown {
   let r: { status?: string; structured_output?: unknown; denied_actions?: unknown[]; error?: unknown };
@@ -99,6 +102,7 @@ export function parseAgy(stdout: string): unknown {
     throw new Error('อ่านคำตอบของ agy ไม่ได้ (ไม่ใช่ JSON)');
   }
   if (r?.structured_output && typeof r.structured_output === 'object') return r.structured_output;
-  if (r?.denied_actions?.length) throw new Error('agy พยายามใช้เครื่องมือที่ไม่ได้อนุญาต จึงไม่มีคำตอบ');
-  throw new Error(`agy ไม่ได้ให้คำตอบ (สถานะ ${r?.status ?? 'ไม่ทราบ'})`);
+  if (r?.denied_actions?.length) throw new AgyNoAnswer('agy พยายามใช้เครื่องมือที่ไม่ได้อนุญาต จึงไม่มีคำตอบ');
+  const text = `agy ไม่ได้ให้คำตอบ (สถานะ ${r?.status ?? 'ไม่ทราบ'})`;
+  throw r?.status === 'SUCCESS' ? new AgyNoAnswer(text) : new Error(text);
 }

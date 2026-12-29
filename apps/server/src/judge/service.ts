@@ -27,7 +27,7 @@ import {
 import { tradeCosts } from '../costs';
 import type { CandleStore } from '../store';
 import type { SymbolConfig } from '../symbols';
-import type { Agy } from '../weekly/agy';
+import { AgyNoAnswer, type Agy } from '../weekly/agy';
 import { GUESS_SCHEMA, JUDGE_SCHEMA, cleanAnswer, guessPrompt, judgePrompt, judgeVersion } from './prompt';
 import { isOpen, type JudgeRecord, type JudgeRun, type JudgeStore, type RunStatus } from './store';
 import { validateAnswer } from './validate';
@@ -41,6 +41,12 @@ export const JUDGE_RETRY = {
   /** สองไม้ติดกันไม่ตอบ = โควต้าหมดหรือ agy ล่ม → รอแล้วลองใหม่ */
   waitMs: 30 * 60_000,
   maxWaits: 12,
+  /** ลองไม้อื่นกี่ไม้ก่อนสรุปว่า agy ล่ม: เริ่มที่ probes แล้วเพิ่มทีละหนึ่งทุกครั้งที่รอ */
+  probes: 2,
+  maxProbes: 5,
+  /** ฐานข้อมูลถูกล็อก: บันทึกคำตอบซ้ำ เพราะถามใหม่เท่ากับให้ตัดสินสองรอบ */
+  saveMs: 5_000,
+  saveTries: 6,
   /** ถามรุ่นของ agy ใหม่ทุกเท่านี้ (agy อัปเดตตัวเองได้ระหว่างสอบ) */
   versionMs: 10 * 60_000,
 };
@@ -132,8 +138,12 @@ export interface JudgeCardView {
   result: { fillPrice: number; entryTime: number; exitTime: number; exitPrice: number; exitReason: string; r: number } | null;
 }
 
-/** agy ไม่ให้คำตอบครบทุกครั้งที่ลอง */
-class AgyDown extends Error {}
+/** agy ไม่ให้คำตอบครบทุกครั้งที่ลอง · alive = agy ตอบกลับมา แค่ไม่มีคำตอบ (ไม่ใช่โควต้าหมด) */
+class AgyDown extends Error {
+  constructor(message: string, readonly alive: boolean) {
+    super(message);
+  }
+}
 /** ผู้ใช้กดพักระหว่างรอ */
 class Paused extends Error {}
 
@@ -141,7 +151,7 @@ class Paused extends Error {}
 interface Task {
   key: string;
   ask: () => Promise<boolean>;
-  /** บันทึกว่าไม้นี้ agy ไม่ตอบ (เรียกเมื่อไม้อื่นตอบได้ แปลว่า agy ไม่ได้ล่ม) */
+  /** บันทึกว่าไม้นี้ agy ไม่ตอบ (เรียกเมื่อรู้ว่า agy ไม่ได้ล่ม) */
   giveUp: () => void;
 }
 
@@ -295,8 +305,10 @@ export function createJudgeService(deps: JudgeDeps) {
       } catch (e) {
         log(`[judge] agy ไม่ตอบ: ${msg(e)}`);
         const pause = JUDGE_RETRY.itemMs[k];
-        if (pause === undefined) throw new AgyDown(msg(e));
-        await sleep(pause);
+        const alive = e instanceof AgyNoAnswer;
+        if (pause === undefined) throw new AgyDown(msg(e), alive);
+        if (pauseAsked) throw new Paused();
+        if (!alive) await sleep(pause);
       }
     }
   }
@@ -326,6 +338,18 @@ export function createJudgeService(deps: JudgeDeps) {
       judge.saveRecord(run.id, r);
       records.set(r.itemId, r);
     };
+    /** คำตอบที่จ่ายโควต้าไปแล้วต้องไม่หายเพราะฐานข้อมูลถูกล็อกชั่วคราว */
+    const saveAnswer = async (r: JudgeRecord): Promise<void> => {
+      for (let k = 1; ; k++) {
+        try {
+          return save(r);
+        } catch (e) {
+          if (k >= JUDGE_RETRY.saveTries) throw e;
+          log(`[judge] บันทึกคำตอบไม่ได้ จะลองใหม่: ${msg(e)}`);
+          await wait(JUDGE_RETRY.saveMs);
+        }
+      }
+    };
     const update = (patch: Partial<JudgeRun>) => {
       Object.assign(run, patch);
       judge.saveRun(run);
@@ -354,13 +378,14 @@ export function createJudgeService(deps: JudgeDeps) {
         const errors = validateAnswer(draft, packet);
         const ok = errors.length === 0;
         if (run.kind === 'pilot') packets.set(item.id, packet);
-        save({ itemId: item.id, at: now(), status: ok ? 'ok' : 'unusable', answer: ok ? cleanAnswer(draft) : null, errors, guessed: run.kind === 'exam', guess: null, agyVersion: ver, ms });
+        await saveAnswer({ itemId: item.id, at: now(), status: ok ? 'ok' : 'unusable', answer: ok ? cleanAnswer(draft) : null, errors, guessed: run.kind === 'exam', guess: null, agyVersion: ver, ms });
         return true;
       },
     });
 
     const guess = (item: JudgeItem): Task => {
-      const done = (g: JudgeRecord['guess']) => save({ ...records.get(item.id)!, guessed: true, guess: g });
+      const record = (g: JudgeRecord['guess']): JudgeRecord => ({ ...records.get(item.id)!, guessed: true, guess: g });
+      const done = (g: JudgeRecord['guess']) => save(record(g));
       return {
         key: `guess:${item.id}`,
         giveUp: () => done(null),
@@ -372,31 +397,39 @@ export function createJudgeService(deps: JudgeDeps) {
           }
           const { draft } = await askAgy(guessPrompt(packet), GUESS_SCHEMA);
           const g = draft as { symbol?: unknown; year?: unknown } | null;
-          done(typeof g?.symbol === 'string' && JUDGE.symbols.includes(g.symbol) && Number.isInteger(g.year) ? { symbol: g.symbol, year: g.year as number } : null);
+          await saveAnswer(record(typeof g?.symbol === 'string' && JUDGE.symbols.includes(g.symbol) && Number.isInteger(g.year) ? { symbol: g.symbol, year: g.year as number } : null));
           return true;
         },
       };
     };
 
+    interface Entry {
+      task: Task;
+      item: JudgeItem;
+    }
     /** งานถัดไปที่ไม่ใช่ตัวที่พักไว้ · null = เหลือแค่ตัวที่พักไว้ · finished = จบการรันแล้ว */
-    async function next(parked: JudgeItem | null, parkedKey: string | null): Promise<{ task: Task; item: JudgeItem } | null | 'finished'> {
+    async function next(parked: readonly Entry[]): Promise<Entry | null | 'finished'> {
       if (run.kind === 'pilot') {
+        const held = new Set(parked.map((p) => p.task.key));
         const items = inOrder(run.plan.main);
-        const ask = items.find((x) => !records.has(x.id) && x !== parked);
-        if (ask) return { task: decide(ask), item: ask };
-        if (parkedKey?.startsWith('ask:')) return null;
-        const g = items.find((x) => !records.get(x.id)!.guessed && x !== parked);
-        if (g) return { task: guess(g), item: g };
-        if (parked) return null;
+        // ถามให้เดาหลังตัดสินครบ — ยกเว้นเหลือแต่ไม้ที่ agy ไม่ตอบ ให้ใช้คำถามเดาเช็กว่า agy ยังทำงานไหม
+        const pending = [...items.filter((x) => !records.has(x.id)).map((item) => ({ item, task: decide(item) })), ...items.filter((x) => records.get(x.id)?.guessed === false).map((item) => ({ item, task: guess(item) }))];
+        const free = pending.find((x) => !held.has(x.task.key));
+        if (free) return free;
+        if (parked.length) return null;
         if (lockOf(run) !== run.lockHash) return finish('void', 'รายการไม้หรือเกณฑ์ถูกแก้หลังล็อก');
         const report = reportOf(run, records);
         return finish(report.passed ? 'passed' : 'failed', report.failed.join(' · ') || null);
       }
 
       const status = new Map([...records].map(([id, r]) => [id, r.status]));
-      if (parked) status.set(parked.id, 'unusable'); // ลองไม้ถัดไปก่อน ยังไม่บันทึก
+      for (const p of parked) status.set(p.item.id, 'unusable'); // ลองไม้ถัดไปก่อน ยังไม่บันทึก
       const st = examState(run.plan, status);
-      if (parked) return st.next && { task: decide(st.next), item: st.next };
+      if (parked.length) {
+        // ไม้สำรองของท่านั้นไม่เหลือให้ลอง → ถามไม้ถัดๆ ไปของท่าอื่นล่วงหน้าแทน (คำตอบใช้เมื่อถึงคิว)
+        const other = st.next ?? inOrder(run.plan.main).find((x) => !status.has(x.id));
+        return other ? { task: decide(other), item: other } : null;
+      }
       const looks = examLooks(run.rules.exam);
       const strategyName = (id: string) => getStrategy(id)?.name ?? id;
       if (st.exhausted) return finish('void', `ไม้สำรองของ${strategyName(st.exhausted)}หมด (คำตอบใช้ไม่ได้มากเกินไป)`);
@@ -411,44 +444,67 @@ export function createJudgeService(deps: JudgeDeps) {
       return { task: decide(st.next), item: st.next };
     }
 
-    let parked: { task: Task; item: JudgeItem } | null = null;
+    /** ไม้ที่ agy ไม่ตอบ ยังไม่รู้ว่าไม้มีปัญหาเองหรือ agy ล่ม */
+    let parked: Entry[] = [];
     let waits = 0;
+
+    /** เพิ่งรู้ว่า agy ยังทำงาน: กลับไปลองไม้ที่พักไว้อีกรอบ ยังไม่ตอบ = ไม้นั้นมีปัญหาเอง */
+    async function recheck(): Promise<void> {
+      waits = 0;
+      if (run.status !== 'running') update({ status: 'running', note: null });
+      while (parked.length > 0) {
+        const [p, ...rest] = parked as [Entry, ...Entry[]];
+        parked = rest;
+        try {
+          await p.task.ask();
+        } catch (e) {
+          if (!(e instanceof AgyDown)) throw e;
+          p.task.giveUp();
+          // agy อาจเพิ่งล่มพอดี ไม้ที่เหลือจึงต้องรอหลักฐานใหม่ก่อน
+          if (!e.alive) return;
+        }
+      }
+    }
+
     update({ status: 'running', note: null });
     for (;;) {
       try {
         if (pauseAsked) throw new Paused();
         step = run.kind === 'pilot' ? 'กำลังลอง' : 'กำลังสอบ';
-        const n = await next(parked?.item ?? null, parked?.task.key ?? null);
+        const n = await next(parked);
         if (n === 'finished') return;
-        let down: string | null = n ? null : 'เหลือไม้เดียวที่ agy ไม่ตอบ';
+        let down = 'เหลือแต่ไม้ที่ agy ไม่ตอบ';
         if (n) {
           try {
-            const answered = await n.task.ask();
-            if (answered) {
-              // agy ยังทำงาน แปลว่าไม้ที่พักไว้มีปัญหาเอง
-              parked?.task.giveUp();
-              parked = null;
-              waits = 0;
-              if (run.status !== 'running') update({ status: 'running', note: null });
-            }
+            if (await n.task.ask()) await recheck();
             await breathe();
             continue;
           } catch (e) {
             if (!(e instanceof AgyDown)) throw e;
-            if (!parked) {
-              parked = n;
+            if (e.alive) {
+              n.task.giveUp();
+              await recheck();
               continue;
             }
+            parked.push(n);
+            if (parked.length < Math.min(JUDGE_RETRY.probes + waits, JUDGE_RETRY.maxProbes)) continue;
             down = e.message;
           }
         }
         if (++waits > JUDGE_RETRY.maxWaits) {
+          if (!n) {
+            // ไม่มีไม้อื่นให้เทียบ และรอนานกว่าโควต้ารอบ 5 ชั่วโมงแล้ว → ถือว่าไม้มีปัญหาเอง ไม่ให้ค้างตลอดไป
+            for (const p of parked) p.task.giveUp();
+            parked = [];
+            waits = 0;
+            continue;
+          }
           update({ status: 'paused', note: `agy ไม่ตอบมานาน พักไว้ก่อน กดทำต่อเมื่อพร้อม (${down})` });
           return;
         }
         update({ status: 'waiting', note: `agy ยังไม่ตอบ อาจเพราะโควต้าหมด จะลองใหม่เองทุก ${JUDGE_RETRY.waitMs / 60_000} นาที (${down})` });
         step = 'รอ agy';
-        parked = null;
+        parked = [];
         await sleep(JUDGE_RETRY.waitMs);
       } catch (e) {
         if (!(e instanceof Paused)) throw e;
@@ -480,8 +536,13 @@ export function createJudgeService(deps: JudgeDeps) {
         if (e instanceof Paused) return;
         lastError = msg(e);
         log(`[judge] ${lastError}`);
-        const open = openRun();
-        if (open && open.status !== 'paused') judge.saveRun({ ...open, status: 'paused', note: lastError });
+        try {
+          const open = openRun();
+          if (open && open.status !== 'paused') judge.saveRun({ ...open, status: 'paused', note: lastError });
+        } catch (again) {
+          // ฐานข้อมูลยังเขียนไม่ได้ — เปิดแอปใหม่แล้วการรันจะเป็นพักเอง ห้ามให้ server ล้ม
+          log(`[judge] บันทึกสถานะพักไม่ได้: ${msg(again)}`);
+        }
       } finally {
         step = null;
         pauseAsked = false;
@@ -500,7 +561,7 @@ export function createJudgeService(deps: JudgeDeps) {
       id: run.id, kind: run.kind, round: run.round, createdAt: run.createdAt, finishedAt: run.finishedAt, status: run.status,
       version: run.version, model: run.model, note: run.note, usageBefore: run.usageBefore, usageAfter: run.usageAfter, rules: run.rules,
       progress: {
-        done: pilot ? records.length + records.filter((r) => r.guessed).length : records.filter((r) => r.status === 'ok').length,
+        done: pilot ? records.length + records.filter((r) => r.guessed).length : examState(run.plan, new Map(records.map((r) => [r.itemId, r.status]))).used.length,
         total: pilot ? items * 2 : items,
         unusable: records.filter((r) => r.status === 'unusable').length,
       },
