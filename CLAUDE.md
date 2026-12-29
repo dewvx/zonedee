@@ -33,6 +33,7 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
                      today.ts = งานวันนี้และทางเดิน 3 ขั้น (แนะนำอย่างเดียว ห้ามมีขั้น "พร้อมใช้เงินจริง")
   src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
+  src/judge/         AI ตรวจไม้ (D23): packet (ข้อมูลปิดชื่อที่ AI เห็น), sample (สุ่มไม้), score (คะแนน เกณฑ์) · ค่าทั้งหมดใน JUDGE
   src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), checkCost (ต้นทุนที่กรอกแปลกไหม), dca (ลองซื้อสะสมย้อนหลัง D22), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
 apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
@@ -49,6 +50,10 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/weekly/        แผนรายสัปดาห์: facts (เตรียมข้อมูล) → agy (เรียกแบบ headless ห้ามเพิ่มสิทธิ์) → validate (ราคาแต่ง/คำชี้นำ)
                      → files (weekly/<สัปดาห์>/) → discord · service.ts ร้อยทั้งหมด + ตั้งเวลา + ให้คะแนน (D17)
                      chart.ts = กราฟในการ์ดแผน (แท่ง ที่มาของราคา สถานะ) อ่านอย่างเดียว
+  src/judge/         AI ตรวจไม้: prompt → agy (คิวเดียวกับแผนสัปดาห์) → validate → store · service.ts ลอง สอบ พัก ทำต่อ
+                     ระหว่างทำห้ามส่ง R หรือคะแนนออก API · ขั้นลองห้ามแสดงผลแพ้ชนะ · ที่นี่ที่เดียวที่ AI ตอบ "เข้า/ข้าม" ได้ เพราะเป็นไม้บนกระดาษที่วัดผลทุกไม้
+                     ห้ามส่งคำตัดสินไป LINE, Discord หรือโบรกเกอร์ · แผนสัปดาห์ยังห้ามชี้นำซื้อขายเหมือนเดิม
+  src/costs.ts       ต้นทุนต่อไม้แบบ D20 (ใช้ทั้งโหมดฝึกและ AI ตรวจไม้)
   src/journal.ts     Journal (ตาราง journal + รูปใน data/journal/)
   src/alerts/        แจ้งเตือน: store (กฎ/เหตุการณ์), engine (ตรวจทุก 30 วิ เมื่อแท่งปิด), line (Messaging API)
                      กฎ 4 แบบ: strategy, price, level (แนวรับต้าน), earnings (วันประกาศงบ)
@@ -67,12 +72,12 @@ apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
 tools/mt5/       สคริปต์ Python ดึงราคาจาก MT5 ของ XM (Windows) — ดู README ในโฟลเดอร์
 weekly/          แผนและผลตรวจรายสัปดาห์ที่สร้างในเครื่อง (ไม่ขึ้น git)
 data/            ไฟล์ SQLite (ราคา, journal, แจ้งเตือน, watchlist) + รูป journal (ไม่ขึ้น git)
-.env             LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID / DISCORD_WEBHOOK_URL (ไม่ขึ้น git — ดู .env.example)
+.env             LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID / DISCORD_WEBHOOK_URL / AGY_JUDGE_MODEL (ไม่ขึ้น git — ดู .env.example)
 apps/web/        React 19 + Vite + Tailwind v4 + Lightweight Charts v5
   src/App.tsx        แถบเมนูซ้าย + สลับหน้า (หน้ากราฟเปิดค้างไว้) + ปุ่มสลับธีม
   src/theme.ts       ธีมมืด/สว่าง (จำใน localStorage) + สีของกราฟ canvas
   src/learn/         เนื้อหา 17 บท (lessons/), แบบฝึก, กราฟบทเรียน, ตัวจำลอง · ห้ามถามว่าราคาจะขึ้นหรือลง
-  src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView, ReplayView (สลับ PracticeView / QuickReplay), JournalView (แยกของจริงกับไม้ฝึก), AlertsView,
+  src/views/         WeeklyView (แผนสัปดาห์), LearnView (เรียนรู้), ChartView (กราฟ + เครื่องคิด lot), BacktestView (สลับ StrategyTest / JudgeView), ReplayView (สลับ PracticeView / QuickReplay), JournalView (แยกของจริงกับไม้ฝึก), AlertsView,
                      ScannerView, WatchlistView
   src/components/CandleChart.tsx  กราฟ — เวลาแสดงผลเลื่อนเป็นเวลาไทยใน toChartTime (ข้อมูลจริงยังเป็น UTC)
   src/chartTime.ts   toChartTime (เลื่อนเป็นเวลาไทยเพื่อแสดงผล) + snapTime
