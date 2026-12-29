@@ -62,10 +62,7 @@ export function TuneModal({
   // แปลงและตรวจค่าที่พิมพ์กับที่ท่ารับจริง
   const { grid: parsedGrid, problem } = useMemo((): { grid: TuningGrid; problem: string | null } => {
     const raw: TuningGrid = {};
-    for (const [k, txt] of Object.entries(gridText)) {
-      const vals = splitValues(txt);
-      if (vals.length > 0) raw[k] = vals;
-    }
+    for (const [k, txt] of Object.entries(gridText)) raw[k] = splitValues(txt);
     try {
       return { grid: normalizeGrid(getStrategy(strategyId)!, raw), problem: null };
     } catch (e) {
@@ -169,7 +166,7 @@ export function TuneModal({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             <Note kind="ok">
-              ระบบจะทดสอบทุกชุดค่าผสม (Cartesian Product) หาชุดที่กำไรดีที่สุดทั้ง in-sample และ out-of-sample
+              ระบบจะทดสอบชุดค่าผสม (ไม่เกิน {MAX_COMBINATIONS} ชุด) หาชุดที่ได้ผลดีที่สุดทั้ง in-sample และ out-of-sample
               พร้อมวัดความได้เปรียบทางสถิติเทียบกับการสุ่ม (Random Baseline) ใน 8 อันดับแรก
             </Note>
 

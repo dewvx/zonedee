@@ -176,6 +176,10 @@ describe('normalizeGrid', () => {
     expect(() => norm(id, { [key]: [value] })).toThrow(new RegExp(key));
   });
 
+  it('ไม่ได้ใส่ค่าเลย → throw บอกชื่อ ไม่รันค่าเดิมเงียบๆ', () => {
+    expect(() => norm('ema-cross', { rr: [] })).toThrow(/rr/);
+  });
+
   it('runGridSearch ตรวจเองเสมอ', () => {
     const candles = generateSampleCandles({ count: 500, timeframe: 'M15', startPrice: 100, seed: 7 });
     expect(() => runGridSearch(candles, getStrategy('ema-cross')!, { fast: [9] }, { tf: 'M15' })).toThrow(/fast/);
@@ -200,7 +204,25 @@ describe('pickCombinations', () => {
   });
 
   it('ไม่เกินจำนวนที่จำกัด → ได้ครบตามลำดับเดิม', () => {
-    expect(pickCombinations([1, 2, 3], 3)).toEqual([1, 2, 3]);
-    expect(pickCombinations([1, 2, 3], 10)).toEqual([1, 2, 3]);
+    const all = cartesianProduct<ParamValue>([['rr', [1, 2, 3]]]);
+    expect(pickCombinations(all, 3)).toEqual(all);
+    expect(pickCombinations(all, 10)).toEqual(all);
+  });
+
+  it('ทุกค่าของทุกตัวแปรได้ลองอย่างน้อยหนึ่งครั้ง ไม่ว่าตารางรูปไหน และเลือกซ้ำได้ชุดเดิม', () => {
+    const lost: string[] = [];
+    let shapes = 0;
+    for (const a of [1, 3, 5]) for (const b of [1, 2, 4]) for (const c of [2, 3, 5]) for (const d of [3, 5, 6]) for (const e of [3, 4, 6]) {
+      const sizes = { a, b, c, d, e };
+      const all = cartesianProduct<ParamValue>(Object.entries(sizes).map(([k, n]) => [k, Array.from({ length: n }, (_, i) => i)]));
+      if (all.length <= 150) continue;
+      shapes++;
+      const picked = pickCombinations(all, 150);
+      expect(new Set(picked).size).toBe(150);
+      expect(pickCombinations(all, 150)).toEqual(picked);
+      for (const [k, n] of Object.entries(sizes)) if (new Set(picked.map((x) => x[k])).size !== n) lost.push(`${[a, b, c, d, e].join('x')} ${k}`);
+    }
+    expect(shapes).toBeGreaterThan(50);
+    expect(lost).toEqual([]);
   });
 });

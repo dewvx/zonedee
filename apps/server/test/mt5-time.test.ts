@@ -171,7 +171,7 @@ describe('fixTimes', () => {
 describe('clockCheck', () => {
   it('ก่อนแก้เห็นว่าคลาดกี่ชั่วโมง หลังแก้เป็น 0 ทุกเดือน', () => {
     fill();
-    const pick = () => clockCheck(p.dbPath, ['EURUSD', 'GBPUSD', 'USDJPY']).map((r) => [r.month, r.kind, r.offset]);
+    const pick = () => clockCheck(p.dbPath, ['EURUSD']).map((r) => [r.month, r.kind, r.offset]);
     expect(pick()).toEqual([
       ['2012-01', 'same', -1],
       ['2012-03', 'mismatch', -2],
@@ -181,10 +181,11 @@ describe('clockCheck', () => {
       ['2025-07', 'same', 0],
       ['2025-10', 'mismatch', -1],
     ]);
-    expect(clockPasses(clockCheck(p.dbPath, NAMES))).toBe(false);
+    expect(clockPasses(clockCheck(p.dbPath, NAMES), NAMES)).toBe(false);
     fixTimes(p.dbPath, { symbols: SYMBOLS });
     expect(pick().every((r) => r[2] === 0)).toBe(true);
-    expect(clockPasses(clockCheck(p.dbPath, NAMES))).toBe(true);
+    expect(clockPasses(clockCheck(p.dbPath, NAMES), NAMES)).toBe(true);
+    expect(clockPasses(clockCheck(p.dbPath, ['EURUSD']), NAMES)).toBe(false); // คู่ที่ไม่มีผลตรวจ = ไม่ผ่าน
   });
 
   it('นับเฉพาะวันที่ราคาเด้งชัด: วันที่มีแต่ข่าวอังกฤษ 09:30 ลอนดอน (3 ชม. ก่อน) หรือเด้งเบาๆ ไม่ถูกนับ', () => {
@@ -201,11 +202,11 @@ describe('clockCheck', () => {
     put('2025-03-20T12:30Z', [[1, 0.6]]);
     put('2025-03-27T12:30Z', [[0, 5], [-3, 8]]);
     store.close();
-    expect(clockCheck(p.dbPath, ['EURUSD'])).toEqual([{ month: '2025-03', kind: 'mismatch', offset: 0, days: 1 }]);
+    expect(clockCheck(p.dbPath, ['EURUSD'])).toEqual([{ symbol: 'EURUSD', month: '2025-03', kind: 'mismatch', offset: 0, days: 1 }]);
   });
 
   it('ไม่มีข้อมูลให้ตรวจ = ไม่ผ่าน', () => {
-    expect(clockPasses([])).toBe(false);
+    expect(clockPasses([], ['EURUSD'])).toBe(false);
   });
 });
 
@@ -296,6 +297,25 @@ describe('prepareTimeFix / applyTimeFix', () => {
     journal.create({ symbol: 'XAUUSD', setup: 'ไม้ใหม่' });
     journal.close();
     refuses(/เปลี่ยน.*journal/);
+  });
+
+  it('คู่เดียวเวลาผิด (ดึงใหม่ไปก่อนด้วยตัวดึงที่แก้แล้ว) → ไม่ผ่าน แม้อีกสามคู่ถูก', () => {
+    const truth = fill();
+    const store = new CandleStore(p.dbPath);
+    store.deleteSymbol('USDJPY');
+    ingest(store, findSymbol('USDJPY')!, 'M1', truth.get('USDJPY')!);
+    store.close();
+    expect(prepare()).toMatchObject({ passed: false });
+    refuses(/ผลตรวจเวลา.*USDJPY/);
+  });
+
+  it('คู่ที่ยังไม่เคยดึงราคา ไม่ทำให้สลับไม่ได้', () => {
+    fill();
+    const store = new CandleStore(p.dbPath);
+    store.deleteSymbol('GBPUSD');
+    store.close();
+    expect(prepare()).toMatchObject({ passed: true });
+    expect(apply()).toEqual({ already: false });
   });
 
   it('ผลตรวจเวลาไม่ผ่าน → ปฏิเสธ', () => {

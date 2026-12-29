@@ -1,9 +1,10 @@
 import type { Candle, Timeframe } from '../types';
 import { DEFAULTS, type DetectorConfig } from '../config';
+import { createRng } from '../random';
 import { STRATEGIES, getStrategy } from '../strategies';
 import type { ParamSpec, ParamValue, StrategyDef } from '../strategies/types';
 import type { BaselineResult, Stats } from './types';
-import { runBacktest, type RunOptions } from './run';
+import { RUN_DEFAULTS, runBacktest, type RunOptions } from './run';
 
 /** ค่าของ detector ที่จูนได้กับทุกท่า (ท่าเองมีค่าของตัวเองใน `params`) */
 export const DETECTOR_PARAMS: readonly ParamSpec[] = [
@@ -187,15 +188,33 @@ export function normalizeGrid(strategy: StrategyDef, grid: TuningGrid): TuningGr
   for (const [key, values] of Object.entries(grid)) {
     const spec = specs.find((p) => p.key === key);
     if (!spec) throw new Error(`${strategy.name} ไม่มีค่าชื่อ ${key} (มี: ${specs.map((p) => p.key).join(', ')})`);
+    if (values.length === 0) throw new Error(`${key} ยังไม่ได้ใส่ค่า`);
     out[key] = [...new Set(values.map((v) => normalizeValue(spec, v)))];
   }
   return out;
 }
 
-/** เกิน max: เลือกกระจายเท่าๆ กันทั้งช่วง (ไม่ตัดท้าย ค่าที่อยู่ท้ายรายการจึงยังได้ลอง) */
-export function pickCombinations<T>(all: readonly T[], max: number): T[] {
+/**
+ * เกิน max: สุ่มเลือกแบบได้ชุดเดิมทุกครั้ง โดยเก็บให้**ทุกค่าของทุกตัวแปรได้ลองก่อน** แล้วค่อยเติมจนครบ
+ * (เลือกเว้นระยะเท่าๆ กันไม่ได้ เพราะจังหวะไปตรงกับตัวแปรท้ายๆ แล้วบางค่าไม่ถูกลองเลย)
+ */
+export function pickCombinations(all: readonly Record<string, ParamValue>[], max: number): Record<string, ParamValue>[] {
   if (all.length <= max) return [...all];
-  return Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]!);
+  const rng = createRng(RUN_DEFAULTS.seed);
+  const order = all.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  const seen = new Set<string>();
+  const covers: number[] = [];
+  const rest: number[] = [];
+  for (const i of order) {
+    const fresh = Object.entries(all[i]!).map(([k, v]) => `${k}=${v}`).filter((x) => !seen.has(x));
+    (fresh.length ? covers : rest).push(i);
+    for (const x of fresh) seen.add(x);
+  }
+  return [...covers, ...rest].slice(0, max).sort((a, b) => a - b).map((i) => all[i]!);
 }
 
 /**

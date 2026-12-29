@@ -181,6 +181,7 @@ export function fixTimes(dbPath: string, o: FixOptions): { already: boolean; mov
 }
 
 export interface ClockRow {
+  symbol: string;
   month: string;
   /** mismatch = สัปดาห์ที่อเมริกากับยุโรปใช้เวลาไม่ตรงกัน */
   kind: 'same' | 'mismatch';
@@ -195,8 +196,8 @@ const CHECK_OFFSETS = [-2, -1, 0, 1, 2];
 const CLEAR_SPIKE = 6;
 
 /**
- * ข่าว 08:30 นิวยอร์ก (พฤหัส/ศุกร์) ทำให้แท่งนาทีนั้นเหวี่ยงแรง — ดูว่าโผล่คลาดกี่ชั่วโมง แยกรายเดือน
- * days = จำนวนวัน (นับแยกคู่) ที่เด้งชัด · เดือนที่ไม่มีเลยไม่อยู่ในผล
+ * ข่าว 08:30 นิวยอร์ก (พฤหัส/ศุกร์) ทำให้แท่งนาทีนั้นเหวี่ยงแรง — ดูว่าโผล่คลาดกี่ชั่วโมง แยกรายคู่และรายเดือน
+ * days = จำนวนวันที่เด้งชัด · เดือนที่ไม่มีเลยไม่อยู่ในผล
  */
 export function clockCheck(dbPath: string, symbols: readonly string[]): ClockRow[] {
   const db = new DatabaseSync(dbPath, { readOnly: true });
@@ -217,7 +218,7 @@ export function clockCheck(dbPath: string, symbols: readonly string[]): ClockRow
         const size = new Map(bars.map((b) => [b.time, b.size]));
         const spikes = CHECK_OFFSETS.map((h) => ((size.get(news + h * HOUR) ?? 0) * bars.length) / total);
         if (Math.max(...spikes) < CLEAR_SPIKE) continue;
-        const key = `${new Date(day).toISOString().slice(0, 7)} ${us === isEuDst(day + 12 * HOUR) ? 'same' : 'mismatch'}`;
+        const key = `${symbol} ${new Date(day).toISOString().slice(0, 7)} ${us === isEuDst(day + 12 * HOUR) ? 'same' : 'mismatch'}`;
         let g = groups.get(key);
         if (!g) groups.set(key, (g = { days: 0, sums: CHECK_OFFSETS.map(() => 0) }));
         g.days++;
@@ -227,8 +228,8 @@ export function clockCheck(dbPath: string, symbols: readonly string[]): ClockRow
     return [...groups]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([key, g]) => {
-        const [month, kind] = key.split(' ') as [string, ClockRow['kind']];
-        return { month, kind, offset: CHECK_OFFSETS[g.sums.indexOf(Math.max(...g.sums))]!, days: g.days };
+        const [symbol, month, kind] = key.split(' ') as [string, string, ClockRow['kind']];
+        return { symbol, month, kind, offset: CHECK_OFFSETS[g.sums.indexOf(Math.max(...g.sums))]!, days: g.days };
       });
   } finally {
     db.close();
@@ -242,8 +243,22 @@ export function clockSummary(rows: readonly ClockRow[]): { kind: ClockRow['kind'
   });
 }
 
-export const clockPasses = (rows: readonly ClockRow[]): boolean =>
-  clockSummary(rows).every((s) => s.months > 0 && s.ok / s.months >= MIN_MONTHS_OK);
+/** คู่ที่เวลายังไม่ผ่าน — ตัดสินแยกรายคู่ เพราะถ้ารวมกัน คู่ที่ผิดคู่เดียวจะถูกคู่อื่นกลบ */
+export const clockFailures = (rows: readonly ClockRow[], symbols: readonly string[]): string[] =>
+  symbols.filter((symbol) => !clockSummary(rows.filter((r) => r.symbol === symbol)).every((s) => s.months > 0 && s.ok / s.months >= MIN_MONTHS_OK));
+
+export const clockPasses = (rows: readonly ClockRow[], symbols: readonly string[]): boolean =>
+  symbols.length > 0 && clockFailures(rows, symbols).length === 0;
+
+/** คู่ที่มี M1 ในไฟล์ (คู่ที่ยังไม่เคยดึงไม่มีอะไรให้ตรวจ) */
+export function symbolsWithM1(dbPath: string, symbols: readonly string[]): string[] {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    return symbols.filter((s) => m1Range(db, s).first !== null);
+  } finally {
+    db.close();
+  }
+}
 
 export interface TimeFixPaths {
   /** ฐานข้อมูลตัวจริง */
@@ -265,7 +280,7 @@ export function prepareTimeFix(p: TimeFixPaths, o: FixOptions): { already: boole
   if (!existsSync(p.dbPath)) throw new Error(`ไม่มีฐานข้อมูล ${p.dbPath}`);
   if (stateOf(p.dbPath) === 'done') {
     const check = clockCheck(p.dbPath, names);
-    return { already: true, passed: clockPasses(check), moved: {}, check };
+    return { already: true, passed: clockPasses(check, symbolsWithM1(p.dbPath, names)), moved: {}, check };
   }
   removeDb(p.copyPath); // สำเนาเดิมอาจค้างครึ่งทางหรือเก่าแล้ว เริ่มใหม่จากตัวจริงเสมอ
   log('คัดลอกฐานข้อมูล…');
@@ -279,7 +294,7 @@ export function prepareTimeFix(p: TimeFixPaths, o: FixOptions): { already: boole
   const { moved } = fixTimes(p.copyPath, o);
   log('ตรวจเวลากับข่าว 08:30 นิวยอร์ก…');
   const check = clockCheck(p.copyPath, names);
-  return { already: false, passed: clockPasses(check), moved, check };
+  return { already: false, passed: clockPasses(check, symbolsWithM1(p.copyPath, names)), moved, check };
 }
 
 /** ข้อมูลในตัวจริงที่ต่างจากตอนทำสำเนา (ชื่อตารางหรือคู่) — สลับทับจะทำให้ของพวกนี้หาย */
@@ -326,7 +341,9 @@ export function applyTimeFix(p: TimeFixPaths, o: { symbols: readonly SymbolConfi
   if (existsSync(p.backupPath)) throw new Error(`มีไฟล์สำรอง ${p.backupPath} อยู่แล้ว ย้ายออกก่อน (ไม่เขียนทับให้)`);
   if (!existsSync(p.copyPath)) throw new Error('ยังไม่มีสำเนาที่แก้แล้ว รัน npm run fix-time ก่อน');
   if (stateOf(p.copyPath) !== 'done') throw new Error('สำเนาแก้ไม่ครบ รัน npm run fix-time ใหม่');
-  if (!clockPasses(clockCheck(p.copyPath, names))) throw new Error('ผลตรวจเวลาของสำเนาไม่ผ่าน จึงไม่สลับให้');
+  const present = symbolsWithM1(p.copyPath, names);
+  const check = clockCheck(p.copyPath, present);
+  if (!clockPasses(check, present)) throw new Error(`ผลตรวจเวลาของสำเนาไม่ผ่าน (${clockFailures(check, present).join(', ') || 'ไม่มีข้อมูล'}) จึงไม่สลับให้`);
 
   // เปลี่ยนโหมดได้เฉพาะเมื่อไม่มีใครเปิดฐานข้อมูลอยู่ (วิธีเดียวกับ restoreBackup) และทำให้ข้อมูลใน -wal รวมเข้าไฟล์หลักก่อนย้าย
   const goAlone = (path: string) => {
