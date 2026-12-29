@@ -48,7 +48,8 @@ export function fullSessions(candles: readonly Candle[], o: OrbConfig = ORB): { 
   const days = new Map<number, Candle[]>();
   for (const c of candles) {
     const { day, minute } = nyClock(c.time);
-    if (minute < o.openMin || minute >= o.closeMin) continue;
+    // Yahoo ใส่แท่งนอกเวลาตลาดมาด้วยโดย volume = 0 — วันครึ่งวันจะดูเหมือนครบวันถ้าไม่ตัดออก
+    if (minute < o.openMin || minute >= o.closeMin || c.volume <= 0) continue;
     const list = days.get(day);
     if (list) list.push(c);
     else days.set(day, [c]);

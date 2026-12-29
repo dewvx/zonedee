@@ -21,6 +21,10 @@ describe('ORB', () => {
     expect(r.sessions[0]!.bars).toHaveLength(78);
     expect(r.skipped).toBe(1);
   });
+  it('วันครึ่งวันที่มีแท่งหลังตลาดปิด (volume 0) มาเติมจนครบ ไม่นับเป็นเต็มวัน', () => {
+    const b = flat().map((c, i) => (i < 42 ? c : { ...c, volume: 0 }));
+    expect(fullSessions(b)).toEqual({ sessions: [], skipped: 1 });
+  });
   it('ไส้ทะลุหรือปิดเท่ายอดกรอบไม่ใช่สัญญาณ ต้องปิดเหนือ', () => {
     const b = flat();
     b[5] = bar(5, 100, 103, 100, 101);

@@ -71,16 +71,16 @@ const FILING_LABEL: Record<FilingKind, { text: string; cls: string; help: string
 const FILINGS_CHUNK = 10;
 
 function Filings({ row }: { row: FilingsRow | undefined }) {
-  if (!row) return <span className="text-xs text-faint">…</span>;
+  if (!row) return <span className="block text-[11px] text-faint">กำลังดูเอกสาร…</span>;
   if (row.error)
     return (
-      <span className="text-xs text-warn" title={row.error}>
-        ดึงไม่ได้
+      <span className="block text-[11px] text-warn" title={row.error}>
+        ดูเอกสารไม่ได้
       </span>
     );
-  if (row.notes.length === 0) return <span className="text-xs text-faint">-</span>;
+  if (row.notes.length === 0) return null;
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="mt-1 flex flex-wrap gap-1">
       {row.notes.map((n) => (
         <a
           key={n.kind}
@@ -303,7 +303,7 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
           </Empty>
         )}
         {result && (
-          <div className="card overflow-hidden">
+          <div className="card overflow-x-auto">
             <div className="border-b border-line px-5 py-3 text-xs text-muted">
               สแกน {result.rows.length} ตัว เมื่อ {formatThaiTime(result.scannedAt, false)}
               {hidden > 0 && ` · ซ่อน ${hidden} ตัวที่ไม่ผ่านตัวกรอง/ไม่มีสัญญาณที่เลือก`}
@@ -311,7 +311,9 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
             <table className="table">
               <thead>
                 <tr>
-                  <th className="pl-5">หุ้น</th>
+                  <th className="pl-5" title="ป้ายใต้ชื่อ = เอกสารที่บริษัทยื่นต่อ SEC ผ่าน Yahoo (อาจช้ากว่าจริง) กดเพื่ออ่าน · ไม่มีผลกับคะแนน">
+                    หุ้น · เอกสาร SEC
+                  </th>
                   <th className="text-right">ราคา</th>
                   <th className="text-right">วันนี้</th>
                   <th className="text-right">Gap</th>
@@ -321,9 +323,6 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
                   <th className="text-right" title="ห่างจาก high ของ N วันก่อน">จาก high</th>
                   <th className="pl-3" title="แนวรับ / แนวต้านใกล้สุดจาก D1 (ห่างกี่ %)">แนวรับ · ต้าน</th>
                   <th className="pl-3">สัญญาณ</th>
-                  <th className="pl-3" title="เอกสารที่บริษัทยื่นต่อ SEC ผ่าน Yahoo (อาจช้ากว่าจริง) กดเพื่ออ่าน · ไม่มีผลกับคะแนน">
-                    เอกสาร SEC
-                  </th>
                   <th />
                 </tr>
               </thead>
@@ -333,6 +332,7 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
                     <td className="pl-5">
                       <span className="font-mono font-semibold tabular-nums text-fg">{r.symbol}</span>{' '}
                       <span className="text-[11px] text-faint">{r.name !== r.symbol ? r.name : ''}</span>
+                      <Filings row={filings[r.symbol]} />
                     </td>
                     {r.scan ? (
                       <>
@@ -375,9 +375,6 @@ export default function ScannerView({ onOpenChart }: { onOpenChart?: (symbol: st
                         {r.error ? `ดึงข้อมูลไม่ได้: ${r.error}` : 'ข้อมูลไม่พอ'}
                       </td>
                     )}
-                    <td className="pl-3">
-                      <Filings row={filings[r.symbol]} />
-                    </td>
                     <td className="pr-5 text-right">
                       <button
                         onClick={() => void open(r.symbol, r.name)}
