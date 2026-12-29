@@ -40,7 +40,7 @@ const IDS = STRATEGIES.map((s) => s.id);
 describe('scaleWindow', () => {
   it('ปิดแท่งสุดท้าย = 1000 และ 10 หน่วย = 1 ATR โดยไม่แก้ของเดิม', () => {
     const w = sample(1).slice(0, W);
-    const copy = structuredClone(w);
+    const copy = w.map((c) => ({ ...c }));
     const s = scaleWindow(w);
     expect(s.at(-1)!.close).toBe(1000);
     expect(atr(s, 14).at(-1)!).toBeCloseTo(10, 6);
