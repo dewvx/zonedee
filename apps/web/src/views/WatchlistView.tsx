@@ -7,6 +7,7 @@ import { Empty, Note, PageHeader, Stat } from '../components/ui';
 import { StockSummaryModal } from '../components/StockSummaryModal';
 import { Choice, NumInput, WatchForm } from '../components/WatchForm';
 import { WatchIssues } from '../components/WatchIssues';
+import { DcaCard } from '../components/DcaCard';
 import { other, thb, toUsd, usd } from '../money';
 
 const pct = (v: number | null, d = 1) => (v === null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(d)}%`);
@@ -517,6 +518,7 @@ export default function WatchlistView({ onOpenChart }: { onOpenChart?: (symbol: 
           </div>
         )}
         {rows.length > 0 && <RebalanceCard rows={rows} rate={rate} />}
+        <DcaCard rows={rows} />
         {fx && <FxLine fx={fx} onSet={(v) => void run(async () => setFxInfo(await setFx(v)))} />}
 
         <p className="text-xs leading-relaxed text-faint">

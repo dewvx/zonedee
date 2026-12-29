@@ -1,6 +1,8 @@
 import express from 'express';
 import {
+  DCA_CONFIG,
   TIMEFRAME_MS,
+  dcaLookback,
   generateSampleCandles,
   isTimeframe,
   keyLevels,
@@ -10,6 +12,7 @@ import {
   watchMetrics,
   type Candle,
   type D1Cutoff,
+  type DcaSummary,
   type Timeframe,
 } from '@zonedee/core';
 import {
@@ -753,6 +756,43 @@ export function createApp(deps: AppDeps) {
       }
     }
     res.json({ updated, errors });
+  });
+
+  /** GET /api/dca?symbol=NVDA&years=3 — ลองซื้อสะสมย้อนหลังเทียบกับ SPY */
+  app.get('/api/dca', (req, res) => {
+    const rawSym = req.query.symbol;
+    if (!rawSym) {
+      res.status(400).json({ error: 'ต้องระบุ symbol' });
+      return;
+    }
+    const cfg = find(rawSym);
+    if (!cfg) {
+      res.status(404).json({ error: `ไม่รู้จัก symbol: ${rawSym}` });
+      return;
+    }
+    if (cfg.market !== 'us-stock') {
+      res.status(400).json({ error: 'ลองซื้อสะสมย้อนหลังใช้กับหุ้น US เท่านั้น' });
+      return;
+    }
+    const yearsParam = req.query.years === undefined ? DCA_CONFIG.years : Number(req.query.years);
+    if (!Number.isInteger(yearsParam) || yearsParam < 1 || yearsParam > 30) {
+      res.status(400).json({ error: 'จำนวนปีต้องเป็นจำนวนเต็ม 1–30 ปี' });
+      return;
+    }
+
+    const candles = store.latest(cfg.symbol, 'D1', 20_000);
+    const result = dcaLookback(candles, { years: yearsParam });
+
+    let benchmark: (DcaSummary & { symbol: string }) | null = null;
+    if (cfg.symbol !== 'SPY') {
+      const spyCandles = store.latest('SPY', 'D1', 20_000);
+      if (spyCandles.length > 0) {
+        const { examples: _ex, ...summary } = dcaLookback(spyCandles, { years: yearsParam });
+        benchmark = { symbol: 'SPY', ...summary };
+      }
+    }
+
+    res.json({ symbol: cfg.symbol, description: cfg.description, result, benchmark });
   });
 
   /** GET /api/fundamentals?symbol=AAPL — ข้อมูลงบการเงินย่อและสรุปวิเคราะห์ */

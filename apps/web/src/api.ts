@@ -1,4 +1,6 @@
 import type {
+  DcaResult,
+  DcaSummary,
   KeyLevels,
   LearnQuestion,
   LessonId,
@@ -488,6 +490,16 @@ export interface FxInfo {
 }
 export const fetchFx = () => request<FxInfo>('/api/fx');
 export const setFx = (rate: number) => putJson<FxInfo>('/api/fx', { rate });
+
+export type DcaBenchmark = DcaSummary & { symbol: string };
+export interface DcaResponse {
+  symbol: string;
+  description: string;
+  result: DcaResult;
+  benchmark: DcaBenchmark | null;
+}
+export const fetchDca = (symbol: string, years: number) =>
+  request<DcaResponse>(`/api/dca?symbol=${encodeURIComponent(symbol)}&years=${encodeURIComponent(years)}`);
 
 export interface FundamentalsResponse {
   symbol: string;
