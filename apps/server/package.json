@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "backtest": "tsx --no-warnings=ExperimentalWarning src/backtest-cli.ts",
-    "restore": "tsx --no-warnings=ExperimentalWarning src/restore-cli.ts"
+    "restore": "tsx --no-warnings=ExperimentalWarning src/restore-cli.ts",
+    "fix-time": "tsx --no-warnings=ExperimentalWarning src/fix-time-cli.ts"
   },
   "dependencies": {
     "@zonedee/core": "*",

@@ -46,6 +46,19 @@ npm run dev
 - หุ้น US: Yahoo Finance แท่ง D1 (API ไม่ทางการ อาจพังได้เป็นครั้งคราว)
 - เพิ่ม symbol / เปลี่ยนแหล่งข้อมูลได้ที่ `apps/server/src/symbols.ts`
 
+### แก้เวลาของราคาเก่า (ทำครั้งเดียว)
+
+ราคาจาก MT5 ที่ดึงก่อน 29 ธ.ค. 2026 ลงเวลาเร็วไป 1–2 ชม. ในบางช่วง (เหตุผลใน [`tools/mt5/README.md`](tools/mt5/README.md))
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `npm run fix-time` | แก้ใน**สำเนา** `data/zonedee-fixed.sqlite` แล้วบอกผลตรวจ ไม่แตะตัวจริง (ราว 5 นาที ใช้ที่ว่างเพิ่มราว 3 GB) |
+| `npm run fix-time -- --check` | ตรวจเวลาอย่างเดียว |
+| `npm run fix-time -- --apply` | สลับสำเนาขึ้นเป็นตัวจริง **ปิดแอปก่อน** · ของเดิมเก็บไว้ที่ `data/backup/zonedee-before-time-fix.sqlite` |
+
+- ระหว่างเตรียมกับสลับ ถ้าดึงราคาหรือจดอะไรเพิ่ม จะสลับไม่ได้ (กันข้อมูลหาย) ให้รัน `npm run fix-time` ใหม่
+- ก่อนสลับ อย่าดึงราคาเก่าซ้ำด้วย `--from` เพราะแท่งเวลาถูกกับเวลาผิดจะปนกัน
+
 ### Backtest จาก command line
 
 | คำสั่ง | ทำอะไร |
@@ -54,6 +67,8 @@ npm run dev
 | `npm run backtest -- --symbol XAUUSD --tf M5 --strategy sk-fibo` | รันท่าเดียว |
 | `npm run backtest -- --tf M5 --strategy sk-fibo --param entryLevel=0.786` | ปรับค่าของท่า (ใส่ `--param` ซ้ำได้) |
 | `npm run backtest -- --tf M15 --all` | เทียบทุกท่า |
+| `... --max-cost 10` | ข้ามไม้ที่ spread เกิน 10% ของระยะ SL (ช่วยให้เสียน้อยลง ไม่ได้ทำให้ท่ากำไร) |
+| `npm run backtest -- --tune --strategy sk-fibo --grid entryLevel=0.5,0.618` | จูนค่า (ค่าที่ท่าไม่มีจะแจ้งข้อผิด) |
 | `... --spread 35 --from 2026-09-01 --swing 5 --trades` | spread (points), ช่วงวันที่, swing, พิมพ์ทุกเทรด |
 
 ### แจ้งเตือน LINE (ทำครั้งเดียว)
