@@ -11,8 +11,9 @@ import { fetchMt5Info } from './fetchers/mt5';
 import { createFetchRunner } from './fetch-runner';
 import { JournalStore } from './journal';
 import { CandleStore, DEFAULT_DB_PATH } from './store';
-import { fetchYahoo, yahooEarnings, yahooUsdThb, yahooFundamentals, yahooScreener } from './fetchers/yahoo';
+import { fetchYahoo, yahooEarnings, yahooFilings, yahooUsdThb, yahooFundamentals, yahooScreener } from './fetchers/yahoo';
 import { EarningsCache } from './earnings';
+import { FilingsCache } from './filings';
 import { FxStore } from './fx';
 import { FundamentalsCache } from './fundamentals';
 import { NewsCache } from './news';
@@ -48,6 +49,7 @@ const scan = createScanner({
   watchlistSymbols: () => watchlist.list().map((w) => w.symbol),
 });
 const earnings = new EarningsCache(DEFAULT_DB_PATH, (symbols) => yahooEarnings(symbols));
+const filings = new FilingsCache(DEFAULT_DB_PATH, yahooFilings);
 const fundamentals = new FundamentalsCache(DEFAULT_DB_PATH, (symbols) => yahooFundamentals(symbols));
 const news = new NewsCache(DEFAULT_DB_PATH);
 const line = createLineNotifier(lineConfigFromEnv());
@@ -106,6 +108,7 @@ const app = createApp({
   fx,
   scan,
   earnings,
+  filings,
   fundamentals,
   news,
   weekly,

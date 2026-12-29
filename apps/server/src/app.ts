@@ -46,6 +46,7 @@ import { searchYahoo } from './fetchers';
 import { SYMBOLS, findSymbol, type SymbolConfig } from './symbols';
 import { TICKER_RE, type SymbolRegistry, type UserSymbolStore } from './user-symbols';
 import type { EarningsCache } from './earnings';
+import type { FilingsCache } from './filings';
 import type { FundamentalsCache } from './fundamentals';
 import type { NewsCache } from './news';
 import type { FxStore } from './fx';
@@ -74,6 +75,8 @@ export interface AppDeps {
   scan?: (req: ScanRequest) => Promise<ScanResponse>;
   /** วันประกาศงบ (หน้าลงทุน + แจ้งเตือน) */
   earnings?: EarningsCache;
+  /** เอกสารที่ยื่นต่อ SEC (ตัวสแกน) */
+  filings?: FilingsCache;
   /** ข้อมูลงบการเงินย่อและอัตราส่วนทางการเงิน */
   fundamentals?: FundamentalsCache;
   /** ข่าวสารและสรุป Sentiment หุ้น */
@@ -105,6 +108,7 @@ export function createApp(deps: AppDeps) {
     fx,
     scan,
     earnings,
+    filings,
     fundamentals,
     news,
     weekly,
@@ -895,6 +899,18 @@ export function createApp(deps: AppDeps) {
       res.json({ symbol, aiSummary, provider });
     } catch (err) {
       fail(res, err, 400);
+    }
+  });
+
+  /** GET /api/filings?symbols=GPRO,XRX — เอกสาร SEC ล่าสุดของแต่ละตัว (ขอหลังสแกนเสร็จ) */
+  app.get('/api/filings', async (req, res) => {
+    if (!filings) return fail(res, new Error('ไม่ได้เปิดใช้เอกสาร SEC'), 501);
+    const list = String(req.query.symbols ?? '').toUpperCase().split(',').filter((s) => TICKER_RE.test(s));
+    if (list.length === 0 || list.length > 100) return fail(res, new Error('ต้องระบุ symbols 1–100 ตัว'));
+    try {
+      res.json(await filings.get(list));
+    } catch (err) {
+      fail(res, err, 500);
     }
   });
 

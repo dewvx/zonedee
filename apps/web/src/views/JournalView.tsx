@@ -19,6 +19,7 @@ import {
 import { Icon } from '../components/Icon';
 import { Empty, Note, Stat } from '../components/ui';
 import { TradePreview } from '../components/TradePreview';
+import { DayLimitCard } from '../components/DayLimitCard';
 import { JournalCalendar } from '../components/JournalCalendar';
 import { PracticeEntry } from '../components/PracticeEntry';
 import { fmtPct, fmtR, formatThaiTime } from '../format';
@@ -412,6 +413,11 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
         <main className="min-w-0 flex-1 overflow-y-auto p-6">
           <div className="mx-auto max-w-6xl">
             {error && <Note kind="bad">{error}</Note>}
+            {kind === 'real' && (
+              <div className="card mb-4 px-5 py-3">
+                <DayLimitCard entries={entries} />
+              </div>
+            )}
             <JournalCalendar
               entries={entries}
               strategies={strategies}
@@ -484,6 +490,7 @@ export default function JournalView({ initialKind = 'real', onOpenLesson }: { in
               ปฏิทิน
             </button>
           </div>
+          {kind === 'real' && <DayLimitCard entries={entries} />}
           <div className="grid grid-cols-3 gap-x-3 gap-y-3">
             <Stat label="ปิดแล้ว" value={stats.closed} />
             <Stat label="ชนะ" value={stats.closed ? fmtPct(stats.wins / stats.closed) : '-'} />

@@ -1,4 +1,4 @@
-import { DEFAULTS, isTimeframe, type D1Cutoff, type Timeframe } from '@zonedee/core';
+import { DAY_LIMIT, DEFAULTS, isTimeframe, type D1Cutoff, type DayLimit, type Timeframe } from '@zonedee/core';
 import { DEFAULT_LAYERS, type LayerToggles } from './overlays';
 
 /** ตั้งค่าโซนแนวรับแนวต้าน (ชื่อตรงกับ DEFAULTS ใน core/config) */
@@ -125,5 +125,25 @@ export function saveSettings(s: Settings): void {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     // เบราว์เซอร์ไม่ให้เก็บ (private mode ฯลฯ) — ไม่เป็นไร แค่จำค่าไม่ได้
+  }
+}
+
+const DAY_LIMIT_KEY = 'zonedee:day-limit';
+
+/** ลิมิตรายวันในหน้า Journal */
+export function loadDayLimit(): DayLimit {
+  try {
+    const s = JSON.parse(localStorage.getItem(DAY_LIMIT_KEY) ?? '{}') as Partial<DayLimit>;
+    return { maxLossR: num(s.maxLossR, DAY_LIMIT.maxLossR, 0, 100), maxTrades: num(s.maxTrades, DAY_LIMIT.maxTrades, 0, 100) };
+  } catch {
+    return DAY_LIMIT;
+  }
+}
+
+export function saveDayLimit(limit: DayLimit): void {
+  try {
+    localStorage.setItem(DAY_LIMIT_KEY, JSON.stringify(limit));
+  } catch {
+    // แค่จำค่าไม่ได้
   }
 }
