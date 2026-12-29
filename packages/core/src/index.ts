@@ -41,3 +41,4 @@ export * from './journal/calendar';
 export * from './weekly/scenario';
 export * from './learn';
 export * from './practice';
+export * from './judge';
