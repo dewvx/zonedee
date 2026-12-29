@@ -10,7 +10,8 @@ zonedee เรียกสคริปต์นี้เองตอน `npm run
 ต้องมี: Windows + MT5 desktop ที่ login ค้างไว้ + `pip install MetaTrader5`
 
 เรื่องเวลา: MT5 เก็บเวลาแท่งเป็น "เวลาเซิร์ฟเวอร์" ของโบรก ไม่ใช่ UTC
-XM ใช้แบบ New York close คือ GMT+2 ช่วงหน้าหนาว / GMT+3 ช่วง US daylight saving
+XM ใช้ GMT+2 หน้าหนาว / GMT+3 หน้าร้อน เปลี่ยนตามวันของ "ยุโรป" (ไม่ใช่อเมริกา)
+และคู่เงินก่อน 22 มิ.ย. 2014 เก็บด้วย GMT+1 / GMT+2 (ทองไม่มีช่วงนี้) — วัดจากข่าว 08:30 นิวยอร์ก ดู tools/mt5/README.md
 สคริปต์นี้แปลงกลับเป็น UTC ให้ (เปลี่ยนได้ด้วย --offset <ชั่วโมง> ถ้าโบรกใช้แบบอื่น)
 """
 
@@ -53,34 +54,39 @@ TIMEFRAMES = {
 }
 
 
-def _nth_sunday(year: int, month: int, n: int) -> datetime:
-    d = datetime(year, month, 1, tzinfo=timezone.utc)
-    first_sunday = d + timedelta(days=(6 - d.weekday()) % 7)
-    return first_sunday + timedelta(weeks=n - 1)
+# ประวัติคู่เงินใน MT5 ของ XM ก่อนวันนี้เก็บด้วยเวลา server ที่ช้ากว่าปัจจุบัน 1 ชม.
+LEGACY_UNTIL = datetime(2014, 6, 22, tzinfo=timezone.utc)
 
 
-def us_dst_active(utc: datetime) -> bool:
-    """US daylight saving: อาทิตย์ที่ 2 ของ มี.ค. 02:00 EST (07:00 UTC) ถึงอาทิตย์แรกของ พ.ย. 02:00 EDT (06:00 UTC)"""
-    start = _nth_sunday(utc.year, 3, 2) + timedelta(hours=7)
-    end = _nth_sunday(utc.year, 11, 1) + timedelta(hours=6)
-    return start <= utc < end
+def _last_sunday(year: int, month: int) -> datetime:
+    """อาทิตย์สุดท้ายของเดือนที่มี 31 วัน (มี.ค. / ต.ค.)"""
+    d = datetime(year, month, 31, tzinfo=timezone.utc)
+    return d - timedelta(days=(d.weekday() + 1) % 7)
 
 
-def ny_close_offset_hours(utc: datetime) -> int:
-    """ออฟเซ็ตเวลาเซิร์ฟเวอร์แบบ New York close (XM): +3 ช่วง DST, +2 นอกช่วง"""
-    return 3 if us_dst_active(utc) else 2
+def eu_dst_active(utc: datetime) -> bool:
+    """เวลาฤดูร้อนยุโรป: อาทิตย์สุดท้ายของ มี.ค. 01:00 UTC ถึงอาทิตย์สุดท้ายของ ต.ค. 01:00 UTC"""
+    hour = timedelta(hours=1)
+    return _last_sunday(utc.year, 3) + hour <= utc < _last_sunday(utc.year, 10) + hour
 
 
-def server_to_utc_seconds(server_ts: int, fixed_offset: float | None) -> int:
+def server_offset_hours(utc: datetime, symbol: str) -> int:
+    """เวลา server ของ XM เร็วกว่า UTC กี่ชั่วโมง ณ เวลานั้น"""
+    is_gold = symbol.upper().startswith(("GOLD", "XAU"))
+    winter = 1 if utc < LEGACY_UNTIL and not is_gold else 2
+    return winter + (1 if eu_dst_active(utc) else 0)
+
+
+def server_to_utc_seconds(server_ts: int, fixed_offset: float | None, symbol: str) -> int:
     if fixed_offset is not None:
         return int(server_ts - fixed_offset * 3600)
-    # เดา UTC ด้วย +2 ก่อน แล้วค่อยเช็กว่าช่วงนั้นเป็น DST ไหม
+    # เดา UTC ด้วย +2 ก่อน แล้วค่อยดูว่าช่วงนั้นใช้ออฟเซ็ตไหน (จุดเปลี่ยนทุกจุดอยู่วันอาทิตย์ที่ตลาดปิด จึงเดาคลาดไม่ได้)
     approx = datetime.fromtimestamp(server_ts - 2 * 3600, tz=timezone.utc)
-    return server_ts - ny_close_offset_hours(approx) * 3600
+    return server_ts - server_offset_hours(approx, symbol) * 3600
 
 
-def utc_to_server(dt: datetime, fixed_offset: float | None) -> datetime:
-    off = fixed_offset if fixed_offset is not None else ny_close_offset_hours(dt)
+def utc_to_server(dt: datetime, fixed_offset: float | None, symbol: str) -> datetime:
+    off = fixed_offset if fixed_offset is not None else server_offset_hours(dt, symbol)
     return dt + timedelta(hours=off)
 
 
@@ -169,8 +175,8 @@ def export(symbol: str, tf: str, start: datetime, end: datetime, fixed_offset: f
     rates = mt5.copy_rates_range(
         symbol,
         getattr(mt5, TIMEFRAMES[tf]),
-        utc_to_server(start, fixed_offset),
-        utc_to_server(end, fixed_offset),
+        utc_to_server(start, fixed_offset, symbol),
+        utc_to_server(end, fixed_offset, symbol),
     )
     if rates is None:
         fail(f"MT5 ไม่ส่งข้อมูลกลับมา ({mt5.last_error()})", 6)
@@ -179,7 +185,7 @@ def export(symbol: str, tf: str, start: datetime, end: datetime, fixed_offset: f
     end_ms = int(end.timestamp() * 1000)
     out = sys.stdout
     for r in rates:
-        t_ms = server_to_utc_seconds(int(r["time"]), fixed_offset) * 1000
+        t_ms = server_to_utc_seconds(int(r["time"]), fixed_offset, symbol) * 1000
         if t_ms < start_ms or t_ms >= end_ms:
             continue
         out.write(
@@ -207,7 +213,7 @@ def main() -> None:
     p.add_argument("--timeframe", default="M1")
     p.add_argument("--from", dest="start")
     p.add_argument("--to", dest="end")
-    p.add_argument("--offset", type=float, default=None, help="ออฟเซ็ตเวลาเซิร์ฟเวอร์คงที่ (ชั่วโมง) แทนแบบ NY close")
+    p.add_argument("--offset", type=float, default=None, help="ออฟเซ็ตเวลาเซิร์ฟเวอร์คงที่ (ชั่วโมง) แทนกฎของ XM")
     a = p.parse_args()
 
     if a.list:

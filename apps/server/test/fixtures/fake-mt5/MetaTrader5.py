@@ -1,5 +1,5 @@
 """MetaTrader5 ปลอม สำหรับเทสต์ tools/mt5/mt5_export.py บนเครื่องที่ไม่มี MT5
-จำลองเซิร์ฟเวอร์แบบ New York close: เวลาแท่ง = เวลา UTC + 2 ชม. (หน้าหนาว) / + 3 ชม. (US DST)"""
+คืนแท่งตามเวลาเซิร์ฟเวอร์ที่ขอมาตรงๆ ไม่รู้กฎออฟเซ็ตเอง — กฎเวลาต้องเทสต์ที่ server_to_utc_seconds โดยตรง"""
 from datetime import datetime, timezone
 
 TIMEFRAME_M1 = 1

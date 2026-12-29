@@ -35,6 +35,21 @@ export function isUsDst(timeMs: number): boolean {
   return timeMs >= dstStart && timeMs < dstEnd;
 }
 
+/** อาทิตย์สุดท้ายของเดือนที่มี 31 วัน (มี.ค. / ต.ค.) เวลา 01:00 UTC */
+function lastSundayAt1(year: number, month: number): number {
+  const lastDay = new Date(Date.UTC(year, month, 31));
+  return Date.UTC(year, month, 31 - lastDay.getUTCDay(), 1);
+}
+
+/**
+ * อยู่ในช่วงเวลาฤดูร้อนของยุโรปหรือไม่ (อาทิตย์สุดท้ายของ มี.ค. ถึงอาทิตย์สุดท้ายของ ต.ค. เปลี่ยนตอน 01:00 UTC)
+ * เวลา server ของ MT5 (XM) เปลี่ยนตามนี้ ส่วนเวลาปิดนิวยอร์กใช้ `isUsDst`
+ */
+export function isEuDst(timeMs: number): boolean {
+  const year = new Date(timeMs).getUTCFullYear();
+  return timeMs >= lastSundayAt1(year, 2) && timeMs < lastSundayAt1(year, 9);
+}
+
 /**
  * เวลาเปิดของแท่ง D1 แบบ New York Close (17:00 NY)
  * - ช่วง EDT (ฤดูร้อน): 17:00 NY คือ 21:00 UTC
