@@ -32,11 +32,11 @@ packages/core/   ฟังก์ชันล้วน: types, indicators, struct
                      today.ts = งานวันนี้และทางเดิน 3 ขั้น (แนะนำอย่างเดียว ห้ามมีขั้น "พร้อมใช้เงินจริง")
   src/practice/      ฝึกเทรดเป็นขั้น: ค่าตั้งต้น เหตุผล ข้อเท็จจริงตอนเข้า โยนเหรียญ และสรุปคะแนน (D20) · stock.ts = หุ้น: ค่าธรรมเนียม ขนาดไม้ ซื้อมั่ว (D21)
   src/weekly/        ให้คะแนนแผนรายสัปดาห์ (D17)
-  src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), checkCost (ต้นทุนที่กรอกแปลกไหม), keyLevels (แนวรับต้านแบบง่าย),
+  src/scan/          scanStock (หุ้นซิ่ง D1), watchMetrics (watchlist ลงทุน), checkCost (ต้นทุนที่กรอกแปลกไหม), dca (ลองซื้อสะสมย้อนหลัง D22), keyLevels (แนวรับต้านแบบง่าย),
                      stock-news (วิเคราะห์ Sentiment ข่าว), rebalance (จัดพอร์ตตามเป้า %)
 apps/server/     Express 5 — API + ดึง/เก็บข้อมูล
   src/app.ts         routes ทั้งหมด: symbols, candles, fetch, contract, strategies, backtest, news,
-                     journal, alerts, user-symbols, watchlist, scan
+                     journal, alerts, user-symbols, watchlist, dca, scan
   src/backtest.ts    โหลดข้อมูลจาก SQLite + M1 แยก SL/TP + spread → รันท่า / เทียบทุกท่า / จูนพารามิเตอร์
   src/backtest-cli.ts npm run backtest (--tune, --grid)
   src/news.ts        ดึงข่าว Yahoo Finance + cache 15 นาที + สรุปด้วย Claude / Gemini AI
